@@ -12,6 +12,11 @@ import (
 // repeated here; callers combine both.
 func (p *Project) Check() []Issue {
 	var issues []Issue
+	for _, pat := range p.Config.Ignore {
+		if !doublestar.ValidatePattern(normPattern(pat)) {
+			issues = append(issues, errIssue(Dir+"/"+ConfigFile, "invalid ignore pattern %q", pat))
+		}
+	}
 	for _, id := range p.NodeIDs() {
 		issues = append(issues, p.checkNode(p.Nodes[id])...)
 	}

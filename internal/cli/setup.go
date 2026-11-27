@@ -58,6 +58,11 @@ func newInitCmd(a *app) *cobra.Command {
 				}
 			}
 			rep, err := gen.Sync(p)
+			if err == nil && len(p.Nodes) == 0 {
+				if unc, uerr := p.Uncovered(loom.UncoveredOptions{}); uerr == nil && len(unc.Uncovered) > 0 {
+					rep.Hints = append(rep.Hints, "no nodes yet; ask your agent to run loom-bootstrap to map the project")
+				}
+			}
 			a.printReport(rep)
 			if err != nil {
 				return err

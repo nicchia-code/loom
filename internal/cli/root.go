@@ -42,7 +42,7 @@ func NewRootCmd(out, errOut io.Writer) *cobra.Command {
 	cmd.PersistentFlags().BoolVar(&a.json, "json", false, "print JSON")
 	cmd.AddCommand(
 		newInitCmd(a), newSyncCmd(a),
-		newLsCmd(a), newTreeCmd(a), newShowCmd(a), newDepsCmd(a), newWhereCmd(a), newSearchCmd(a),
+		newLsCmd(a), newTreeCmd(a), newShowCmd(a), newDepsCmd(a), newWhereCmd(a), newSearchCmd(a), newUncoveredCmd(a),
 		newAddCmd(a), newSetCmd(a), newLinkCmd(a, true), newLinkCmd(a, false), newMvCmd(a), newRmCmd(a),
 		newReqCmd(a), newCheckCmd(a),
 	)

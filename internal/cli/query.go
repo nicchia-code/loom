@@ -315,6 +315,30 @@ func newDepsCmd(a *app) *cobra.Command {
 	return cmd
 }
 
+func (a *app) resolveProjectPaths(p *loom.Project, args []string) ([]string, error) {
+	// Relative paths are resolved from cwd, or from the root when cwd is outside the project.
+	base, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasPrefix(p.Rel(base), "../") {
+		base = p.Root
+	}
+	rels := make([]string, 0, len(args))
+	for _, arg := range args {
+		abs := arg
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(base, arg)
+		}
+		rel := p.Rel(abs)
+		if strings.HasPrefix(rel, "../") {
+			return nil, fmt.Errorf("%s is outside the project root %s", arg, p.Root)
+		}
+		rels = append(rels, rel)
+	}
+	return rels, nil
+}
+
 func newWhereCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:   "where <path>...",
@@ -325,24 +349,12 @@ func newWhereCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// Relative paths are resolved from cwd, or from the root when cwd is outside the project.
-			base, err := os.Getwd()
+			rels, err := a.resolveProjectPaths(p, args)
 			if err != nil {
 				return err
 			}
-			if strings.HasPrefix(p.Rel(base), "../") {
-				base = p.Root
-			}
 			var results []loom.WhereResult
-			for _, arg := range args {
-				abs := arg
-				if !filepath.IsAbs(abs) {
-					abs = filepath.Join(base, arg)
-				}
-				rel := p.Rel(abs)
-				if strings.HasPrefix(rel, "../") {
-					return fmt.Errorf("%s is outside the project root %s", arg, p.Root)
-				}
+			for _, rel := range rels {
 				results = append(results, p.Where(rel))
 			}
 			if a.json {
@@ -365,6 +377,49 @@ func newWhereCmd(a *app) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func newUncoveredCmd(a *app) *cobra.Command {
+	var fail bool
+	var excludes []string
+	cmd := &cobra.Command{
+		Use:   "uncovered [path...]",
+		Short: "List project files not covered by any node's files patterns",
+		Args:  cobra.ArbitraryArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			p, err := a.load()
+			if err != nil {
+				return err
+			}
+			paths, err := a.resolveProjectPaths(p, args)
+			if err != nil {
+				return err
+			}
+			res, err := p.Uncovered(loom.UncoveredOptions{
+				Paths:   paths,
+				Exclude: excludes,
+			})
+			if err != nil {
+				return err
+			}
+			if a.json {
+				if err := a.printJSON(res); err != nil {
+					return err
+				}
+			} else {
+				for _, f := range res.Uncovered {
+					a.printf("%s\n", f)
+				}
+			}
+			if fail && len(res.Uncovered) > 0 {
+				return errFailed
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&fail, "fail", false, "exit with code 1 if any uncovered files remain")
+	cmd.Flags().StringSliceVar(&excludes, "exclude", nil, "glob pattern to exclude (repeatable)")
+	return cmd
 }
 
 func newSearchCmd(a *app) *cobra.Command {

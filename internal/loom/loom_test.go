@@ -2,6 +2,7 @@ package loom
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -112,5 +113,92 @@ func TestWhere(t *testing.T) {
 		if r.Near != c.near || !slices.Equal(r.Nodes, c.nodes) {
 			t.Errorf("Where(%s) = %+v; want near=%q nodes=%v", c.path, r, c.near, c.nodes)
 		}
+	}
+}
+
+func TestUncovered(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, Dir, ConfigFile), "version: 1\nskill_dirs: [.claude/skills]\nagents_file: AGENTS.md\nignore:\n  - \"*.sum\"\n  - README.md\n")
+	writeFile(t, filepath.Join(root, Dir, NodesDir, "auth.md"), "---\nkind: module\nfiles: [src/auth/]\n---\n")
+	writeFile(t, filepath.Join(root, "src/auth/session.ts"), "export {}\n")
+	writeFile(t, filepath.Join(root, "src/billing/invoice.ts"), "export {}\n")
+	writeFile(t, filepath.Join(root, "go.sum"), "")
+	writeFile(t, filepath.Join(root, "README.md"), "# app\n")
+	writeFile(t, filepath.Join(root, "AGENTS.md"), "agents\n")
+	writeFile(t, filepath.Join(root, "CLAUDE.md"), "@AGENTS.md\n")
+	writeFile(t, filepath.Join(root, ".claude/skills/loom-structure/SKILL.md"), "skill\n")
+	writeFile(t, filepath.Join(root, "node_modules/pkg/index.js"), "js\n")
+
+	p, issues := Load(root)
+	if len(issues) != 0 {
+		t.Fatalf("unexpected load issues: %+v", issues)
+	}
+	res, err := p.Uncovered(UncoveredOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 2 || res.Covered != 1 || !slices.Equal(res.Uncovered, []string{"src/billing/invoice.ts"}) {
+		t.Fatalf("Uncovered = %+v; want total=2 covered=1 uncovered=[src/billing/invoice.ts]", res)
+	}
+
+	sub, err := p.Uncovered(UncoveredOptions{Paths: []string{"src/auth"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sub.Total != 1 || sub.Covered != 1 || len(sub.Uncovered) != 0 {
+		t.Fatalf("Uncovered(src/auth) = %+v", sub)
+	}
+
+	excl, err := p.Uncovered(UncoveredOptions{Exclude: []string{"src/billing/**"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if excl.Total != 1 || excl.Covered != 1 || len(excl.Uncovered) != 0 {
+		t.Fatalf("Uncovered(exclude) = %+v", excl)
+	}
+
+	p.Config.Ignore = []string{"[invalid"}
+	if issues := p.Check(); len(issues) == 0 || !strings.Contains(issues[0].Msg, "invalid ignore pattern") {
+		t.Errorf("expected invalid ignore pattern issue, got %+v", issues)
+	}
+	if _, err := p.Uncovered(UncoveredOptions{}); err == nil {
+		t.Error("expected error on invalid ignore pattern")
+	}
+}
+
+func TestUncoveredGit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	root := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	runGit("init")
+	writeFile(t, filepath.Join(root, ".gitignore"), "dist/\n*.log\n")
+	writeFile(t, filepath.Join(root, "dist/bundle.js"), "js\n")
+	writeFile(t, filepath.Join(root, "debug.log"), "log\n")
+	writeFile(t, filepath.Join(root, "src/main.go"), "package main\n")
+	writeFile(t, filepath.Join(root, "src/gone.go"), "package main\n")
+	runGit("add", ".gitignore", "src/main.go", "src/gone.go")
+	os.Remove(filepath.Join(root, "src/gone.go")) // unstaged deletion must be skipped
+	writeFile(t, filepath.Join(root, "untracked.go"), "package main\n")
+	writeFile(t, filepath.Join(root, Dir, NodesDir, "app.md"), "---\nkind: module\nfiles: [src/**]\n---\n")
+
+	p, issues := Load(root)
+	if len(issues) != 1 { // missing config warning only
+		t.Fatalf("unexpected issues: %+v", issues)
+	}
+	res, err := p.Uncovered(UncoveredOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{".gitignore", "untracked.go"}
+	if res.Total != 3 || res.Covered != 1 || !slices.Equal(res.Uncovered, want) {
+		t.Fatalf("UncoveredGit = %+v; want total=3 covered=1 uncovered=%v", res, want)
 	}
 }

@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -85,5 +87,54 @@ func TestEndToEnd(t *testing.T) {
 	os.WriteFile(filepath.Join(r.root, ".loom/nodes/auth/session.md"), []byte("---\nkind: component\ncalls: [ghost]\nfiles: [src/auth/session.ts]\n---\n"), 0o644)
 	if out, err := r.run("check"); err == nil || !strings.Contains(out, `calls references missing node "ghost"`) {
 		t.Errorf("check should fail: %v\n%s", err, out)
+	}
+}
+
+func TestUncoveredAndInitHint(t *testing.T) {
+	r := runner{t, t.TempDir()}
+	os.MkdirAll(filepath.Join(r.root, "src/auth"), 0o755)
+	os.MkdirAll(filepath.Join(r.root, "src/billing"), 0o755)
+	os.WriteFile(filepath.Join(r.root, "src/auth/session.ts"), nil, 0o644)
+	os.WriteFile(filepath.Join(r.root, "src/billing/inv.ts"), nil, 0o644)
+
+	initOut := r.ok("init")
+	if !strings.Contains(initOut, "hint: no nodes yet; ask your agent to run loom-bootstrap") {
+		t.Errorf("init missing bootstrap hint:\n%s", initOut)
+	}
+	if _, err := os.Stat(filepath.Join(r.root, ".claude/skills/loom-bootstrap/SKILL.md")); err != nil {
+		t.Errorf("loom-bootstrap skill not installed: %v", err)
+	}
+
+	out := r.ok("uncovered")
+	if out != "src/auth/session.ts\nsrc/billing/inv.ts\n" {
+		t.Errorf("uncovered:\n%s", out)
+	}
+	if _, err := r.run("uncovered", "--fail"); err == nil {
+		t.Error("uncovered --fail should fail when uncovered files exist")
+	}
+	if out := r.ok("uncovered", "--exclude", "src/billing/**"); out != "src/auth/session.ts\n" {
+		t.Errorf("uncovered --exclude:\n%s", out)
+	}
+
+	r.ok("add", "auth", "--kind", "module", "--title", "Auth", "--file", "src/auth/**")
+
+	jsonOut := r.ok("uncovered", "--json")
+	var parsed struct {
+		Uncovered []string `json:"uncovered"`
+		Total     int      `json:"total"`
+		Covered   int      `json:"covered"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &parsed); err != nil {
+		t.Fatalf("json unmarshal: %v\n%s", err, jsonOut)
+	}
+	if parsed.Total != 2 || parsed.Covered != 1 || !slices.Equal(parsed.Uncovered, []string{"src/billing/inv.ts"}) {
+		t.Errorf("unexpected json: %+v", parsed)
+	}
+
+	if out := r.ok("uncovered", "--fail", "src/auth"); out != "" {
+		t.Errorf("uncovered --fail src/auth should pass with empty output, got:\n%s", out)
+	}
+	if out := r.ok("init"); strings.Contains(out, "no nodes yet") {
+		t.Errorf("init should not show empty-graph hint when nodes exist:\n%s", out)
 	}
 }

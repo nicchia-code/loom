@@ -23,6 +23,7 @@ type Config struct {
 	Version    int      `yaml:"version"`
 	SkillDirs  []string `yaml:"skill_dirs"`
 	AgentsFile string   `yaml:"agents_file"`
+	Ignore     []string `yaml:"ignore,omitempty"`
 }
 
 // DefaultConfig returns the configuration written by `loom init`.
