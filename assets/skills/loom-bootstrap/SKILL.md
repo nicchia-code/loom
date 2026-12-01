@@ -51,7 +51,11 @@ Present one concise summary to the user before writing anything:
 3. Candidate `requirements` — ask which ones the user wants enforced as rules
    (never record unconfirmed requirements).
 
-Wait for user confirmation and apply any requested adjustments.
+Wait for user confirmation and apply any requested adjustments. If your harness
+provides a dedicated interactive question tool (e.g. `ask_question`,
+`AskUserQuestion`), use it for confirmation and for choosing which candidate
+requirements/ignores to keep (putting the recommended option first); fall back
+to a plain-text confirmation prompt only when no question tool is available.
 
 ## 4. Write and verify
 

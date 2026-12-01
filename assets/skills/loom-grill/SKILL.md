@@ -28,8 +28,16 @@ Treat the feature as a **design tree**: each decision opens the decisions that
 depend on it. The **frontier** is every open decision whose prerequisites are
 settled.
 
-Work in rounds. Each round, ask the whole frontier at once, numbered, each
-with your recommended answer, worded so that "yes" accepts it:
+Work in rounds. Each round, ask the whole frontier at once, putting your
+recommended answer first.
+
+If your harness provides a dedicated interactive question tool (e.g.
+`ask_question`, `AskUserQuestion`), **always use it** instead of plain text,
+prefixing the recommended option with `(Recommended)` (split across calls only
+if the frontier exceeds the tool's question limit).
+
+Use the numbered text format **only as a fallback** when no dedicated question
+tool is available, worded so that `"yes"` accepts your recommendations:
 
 ```
 ❓ **Q1** - **<title>**: <question, options if any>
