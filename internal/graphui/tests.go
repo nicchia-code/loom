@@ -1,6 +1,7 @@
 package graphui
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,16 +12,17 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nicchia-code/loom/internal/loom"
 )
 
 const (
-	testResultsFile  = "test-results.json"
+	testResultsFile    = "test-results.json"
 	maxEnumeratedPaths = 50
 	maxTestOutputBytes = 4096
-	perTestTimeout   = 60 * time.Second
+	perTestTimeout     = 60 * time.Second
 )
 
 // TestResultsStore persists test run records in .loom/test-results.json.
@@ -29,11 +31,25 @@ type TestResultsStore struct {
 	Records map[string]TestRunRecord `json:"records"`
 }
 
+// TestEvent is emitted live while RunFlowTests executes each test.
+type TestEvent struct {
+	Type   string // "start" | "output" | "done"
+	Index  int    // 1-based index of this test
+	Total  int    // total tests scheduled
+	FlowID string
+	TestID string
+	Name   string
+	Kind   string
+	Line   string         // redacted stdout/stderr line when Type == "output"
+	Record *TestRunRecord // completed record when Type == "done"
+}
+
 // RunTestsOptions configures RunFlowTests.
 type RunTestsOptions struct {
 	FlowIDs []string
 	Kind    string // optional filter: unit | integration | ui
 	DryRun  bool   // list tests & prerequisites without executing any command
+	OnEvent func(TestEvent)
 }
 
 // TestPreviewItem describes one test in dry-run preview mode.
@@ -368,6 +384,11 @@ func RunFlowTests(ctx context.Context, root string, opts RunTestsOptions) (*Test
 	}
 	slices.Sort(cmdEnv)
 
+	type scheduledTest struct {
+		flow LoadedFlow
+		test FlowTest
+	}
+	var scheduled []scheduledTest
 	for _, fl := range flows {
 		if len(wantFlow) > 0 && !wantFlow[fl.ID] {
 			continue
@@ -376,56 +397,128 @@ func RunFlowTests(ctx context.Context, root string, opts RunTestsOptions) (*Test
 			if opts.Kind != "" && t.Kind != opts.Kind {
 				continue
 			}
+			scheduled = append(scheduled, scheduledTest{flow: fl, test: t})
+		}
+	}
 
-			nowStr := time.Now().UTC().Format(time.RFC3339)
-			if blocked, reasons := CheckTestPrerequisites(root, t, envMap, true); blocked {
-				rec := TestRunRecord{
-					FlowID:         fl.ID,
-					TestID:         t.ID,
-					Status:         "blocked",
-					DurationMs:     0,
-					RanAt:          nowStr,
-					BlockedReasons: reasons,
-				}
-				store.Records[testRecordKey(fl.ID, t.ID)] = rec
-				summary.Records = append(summary.Records, rec)
-				summary.Blocked++
-				continue
-			}
+	total := len(scheduled)
+	emit := func(ev TestEvent) {
+		if opts.OnEvent != nil {
+			opts.OnEvent(ev)
+		}
+	}
 
-			tCtx, cancel := context.WithTimeout(ctx, perTestTimeout)
-			start := time.Now()
-			cmd := exec.CommandContext(tCtx, "sh", "-c", t.Command)
-			cmd.Dir = root
-			cmd.Env = cmdEnv
-			outBytes, runErr := cmd.CombinedOutput()
-			durMs := time.Since(start).Milliseconds()
-			cancel()
+	for i, item := range scheduled {
+		if ctx.Err() != nil {
+			break
+		}
+		idx := i + 1
+		fl := item.flow
+		t := item.test
 
-			output := redactSecrets(string(outBytes), t.RequiresEnv, envMap)
-			if len(output) > maxTestOutputBytes {
-				output = output[len(output)-maxTestOutputBytes:]
-			}
+		emit(TestEvent{
+			Type:   "start",
+			Index:  idx,
+			Total:  total,
+			FlowID: fl.ID,
+			TestID: t.ID,
+			Name:   t.Name,
+			Kind:   t.Kind,
+		})
 
-			status := "pass"
-			if runErr != nil {
-				status = "fail"
-				summary.Failed++
-			} else {
-				summary.Passed++
-			}
-
+		nowStr := time.Now().UTC().Format(time.RFC3339)
+		if blocked, reasons := CheckTestPrerequisites(root, t, envMap, true); blocked {
 			rec := TestRunRecord{
-				FlowID:     fl.ID,
-				TestID:     t.ID,
-				Status:     status,
-				DurationMs: durMs,
-				RanAt:      nowStr,
-				Output:     strings.TrimSpace(output),
+				FlowID:         fl.ID,
+				TestID:         t.ID,
+				Status:         "blocked",
+				DurationMs:     0,
+				RanAt:          nowStr,
+				BlockedReasons: reasons,
 			}
 			store.Records[testRecordKey(fl.ID, t.ID)] = rec
 			summary.Records = append(summary.Records, rec)
+			summary.Blocked++
+			_ = SaveTestResults(root, store)
+			emitRec := rec
+			emit(TestEvent{
+				Type:   "done",
+				Index:  idx,
+				Total:  total,
+				FlowID: fl.ID,
+				TestID: t.ID,
+				Name:   t.Name,
+				Kind:   t.Kind,
+				Record: &emitRec,
+			})
+			continue
 		}
+
+		tCtx, cancel := context.WithTimeout(ctx, perTestTimeout)
+		start := time.Now()
+		cmd := exec.CommandContext(tCtx, "sh", "-c", t.Command)
+		cmd.Dir = root
+		cmd.Env = cmdEnv
+
+		var onLine func(string)
+		if opts.OnEvent != nil {
+			onLine = func(line string) {
+				emit(TestEvent{
+					Type:   "output",
+					Index:  idx,
+					Total:  total,
+					FlowID: fl.ID,
+					TestID: t.ID,
+					Name:   t.Name,
+					Kind:   t.Kind,
+					Line:   line,
+				})
+			}
+		}
+		sw := newStreamingOutputWriter(t.RequiresEnv, envMap, onLine)
+		cmd.Stdout = sw
+		cmd.Stderr = sw
+
+		runErr := cmd.Run()
+		sw.Flush()
+		durMs := time.Since(start).Milliseconds()
+		cancel()
+
+		output := redactSecrets(sw.String(), t.RequiresEnv, envMap)
+		if len(output) > maxTestOutputBytes {
+			output = output[len(output)-maxTestOutputBytes:]
+		}
+
+		status := "pass"
+		if runErr != nil {
+			status = "fail"
+			summary.Failed++
+		} else {
+			summary.Passed++
+		}
+
+		rec := TestRunRecord{
+			FlowID:     fl.ID,
+			TestID:     t.ID,
+			Status:     status,
+			DurationMs: durMs,
+			RanAt:      nowStr,
+			Output:     strings.TrimSpace(output),
+		}
+		store.Records[testRecordKey(fl.ID, t.ID)] = rec
+		summary.Records = append(summary.Records, rec)
+		_ = SaveTestResults(root, store)
+		emitRec := rec
+		emit(TestEvent{
+			Type:   "done",
+			Index:  idx,
+			Total:  total,
+			FlowID: fl.ID,
+			TestID: t.ID,
+			Name:   t.Name,
+			Kind:   t.Kind,
+			Record: &emitRec,
+		})
 	}
 
 	if err := SaveTestResults(root, store); err != nil {
@@ -465,6 +558,75 @@ func redactSecrets(output string, requiredKeys []string, envMap map[string]strin
 		}
 	}
 	return res
+}
+
+type streamingOutputWriter struct {
+	mu         sync.Mutex
+	buf        bytes.Buffer
+	partial    []byte
+	lastWasCR  bool
+	redactKeys []string
+	envMap     map[string]string
+	onLine     func(string)
+}
+
+func newStreamingOutputWriter(redactKeys []string, envMap map[string]string, onLine func(string)) *streamingOutputWriter {
+	return &streamingOutputWriter{
+		redactKeys: redactKeys,
+		envMap:     envMap,
+		onLine:     onLine,
+	}
+}
+
+func (w *streamingOutputWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	w.buf.Write(p)
+	var completed []string
+	if w.onLine != nil {
+		for _, b := range p {
+			if b == '\n' && w.lastWasCR {
+				w.lastWasCR = false
+				continue
+			}
+			w.lastWasCR = false
+			if b == '\r' || b == '\n' {
+				w.lastWasCR = b == '\r'
+				completed = append(completed, redactSecrets(string(w.partial), w.redactKeys, w.envMap))
+				w.partial = w.partial[:0]
+				continue
+			}
+			w.partial = append(w.partial, b)
+		}
+	}
+	w.mu.Unlock()
+
+	for _, line := range completed {
+		w.onLine(line)
+	}
+	return len(p), nil
+}
+
+func (w *streamingOutputWriter) Flush() {
+	w.mu.Lock()
+	var rem string
+	hasRem := false
+	if w.onLine != nil && len(w.partial) > 0 {
+		rem = redactSecrets(string(w.partial), w.redactKeys, w.envMap)
+		w.partial = w.partial[:0]
+		hasRem = true
+	}
+	w.lastWasCR = false
+	w.mu.Unlock()
+
+	if hasRem {
+		w.onLine(rem)
+	}
+}
+
+func (w *streamingOutputWriter) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.buf.String()
 }
 
 // Keep unused fs error import safe if needed in extensions

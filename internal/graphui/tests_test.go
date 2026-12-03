@@ -157,3 +157,108 @@ tests:
 		t.Fatalf("expected 1 pass, 1 blocked, 0 fail for kind=integration, got %+v", httpRes)
 	}
 }
+
+func TestRunFlowTestsStreamsEventsAndRedactsLiveOutput(t *testing.T) {
+	root := setupFixtureProject(t)
+	if _, err := InitFlowsContext(root, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".env"), []byte("STRIPE_KEY=live_secret_value_1234\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	flowYAML := `id: stream-flow
+title: Stream Flow
+steps:
+  - id: entry
+    kind: trigger
+    label: Start
+    file: src/routes/links.ts
+    next:
+      - to: ok
+        branch: ok
+      - to: err
+        branch: error
+  - id: ok
+    kind: response
+    label: Done
+  - id: err
+    kind: error
+    label: Failed
+tests:
+  - id: t1-pass
+    name: Emits lines cleanly
+    kind: integration
+    path: [entry, ok]
+    file: src/routes/links.ts
+    command: 'echo "first $STRIPE_KEY"; echo "second line"'
+    requires_env: [STRIPE_KEY]
+  - id: t2-blocked
+    name: Missing env var
+    kind: unit
+    path: [entry, err]
+    file: src/routes/links.ts
+    command: "true"
+    requires_env: [MISSING_STREAM_KEY]
+  - id: t3-fail
+    name: Fails after output
+    kind: unit
+    path: [entry, err]
+    file: src/routes/links.ts
+    command: 'echo "failing step"; exit 1'
+`
+	if err := os.WriteFile(filepath.Join(root, ".loom", "flows", "stream-flow.yaml"), []byte(flowYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var events []TestEvent
+	res, err := RunFlowTests(context.Background(), root, RunTestsOptions{
+		OnEvent: func(ev TestEvent) {
+			events = append(events, ev)
+		},
+	})
+	if err != nil {
+		t.Fatalf("RunFlowTests: %v", err)
+	}
+	if res.Passed != 1 || res.Blocked != 1 || res.Failed != 1 {
+		t.Fatalf("expected 1 pass, 1 blocked, 1 fail, got %+v", res)
+	}
+
+	var seq []string
+	var redactedSeen bool
+	for _, ev := range events {
+		if ev.Total != 3 {
+			t.Fatalf("expected Total=3 on event %+v", ev)
+		}
+		seq = append(seq, ev.TestID+":"+ev.Type)
+		if ev.Type == "output" {
+			if strings.Contains(ev.Line, "live_secret_value_1234") {
+				t.Fatalf("secret leaked in live output event: %q", ev.Line)
+			}
+			if strings.Contains(ev.Line, "[REDACTED:STRIPE_KEY]") {
+				redactedSeen = true
+			}
+		}
+		if ev.Type == "done" && ev.Record == nil {
+			t.Fatalf("expected non-nil Record on done event: %+v", ev)
+		}
+	}
+	if !redactedSeen {
+		t.Fatalf("expected [REDACTED:STRIPE_KEY] in live output events, got %+v", events)
+	}
+
+	wantSeq := []string{
+		"t1-pass:start",
+		"t1-pass:output",
+		"t1-pass:output",
+		"t1-pass:done",
+		"t2-blocked:start",
+		"t2-blocked:done",
+		"t3-fail:start",
+		"t3-fail:output",
+		"t3-fail:done",
+	}
+	if strings.Join(seq, ",") != strings.Join(wantSeq, ",") {
+		t.Fatalf("unexpected event sequence:\n got: %v\nwant: %v", seq, wantSeq)
+	}
+}

@@ -2,10 +2,15 @@ package cli
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
+	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -195,8 +200,9 @@ func newGraphStatusCmd(a *app) *cobra.Command {
 
 func newGraphTestCmd(a *app) *cobra.Command {
 	var (
-		kind   string
-		dryRun bool
+		kind    string
+		dryRun  bool
+		verbose bool
 	)
 	cmd := &cobra.Command{
 		Use:   "test [flow-id...]",
@@ -206,11 +212,67 @@ func newGraphTestCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := graphui.RunFlowTests(cmd.Context(), root, graphui.RunTestsOptions{
+
+			runCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+
+			opts := graphui.RunTestsOptions{
 				FlowIDs: args,
 				Kind:    kind,
 				DryRun:  dryRun,
-			})
+			}
+
+			tty := isTTY(a.out)
+			headerPrinted := false
+			runStart := time.Now()
+			if !a.json && !dryRun {
+				opts.OnEvent = func(ev graphui.TestEvent) {
+					switch ev.Type {
+					case "start":
+						if !headerPrinted {
+							a.printf("Running %d flow test(s)...\n\n", ev.Total)
+							headerPrinted = true
+						}
+						if tty && !verbose {
+							a.printf("\r\033[K[%d/%d] %s %-20s %-22s [%s] %s",
+								ev.Index, ev.Total, formatTestStatus("RUN", true), ev.FlowID, ev.TestID, ev.Kind, ev.Name)
+						} else {
+							a.printf("[%d/%d] %s %-20s %-22s [%s] %s\n",
+								ev.Index, ev.Total, formatTestStatus("RUN", tty), ev.FlowID, ev.TestID, ev.Kind, ev.Name)
+						}
+					case "output":
+						if verbose {
+							if strings.TrimSpace(ev.Line) != "" {
+								a.printf("         | %s\n", ev.Line)
+							}
+						} else if tty {
+							if snip := sanitizeInlineSnippet(ev.Line, 56); snip != "" {
+								a.printf("\r\033[K[%d/%d] %s %-20s %-22s \033[2m· %s\033[0m",
+									ev.Index, ev.Total, formatTestStatus("RUN", true), ev.FlowID, ev.TestID, snip)
+							}
+						}
+					case "done":
+						if ev.Record == nil {
+							return
+						}
+						rec := ev.Record
+						prefix := ""
+						if tty && !verbose {
+							prefix = "\r\033[K"
+						}
+						a.printf("%s[%d/%d] %s %-20s %-22s (%dms)\n",
+							prefix, ev.Index, ev.Total, formatTestStatus(strings.ToUpper(rec.Status), tty), rec.FlowID, rec.TestID, rec.DurationMs)
+						if rec.Status == "blocked" && len(rec.BlockedReasons) > 0 {
+							a.printf("         blocked: %s\n", strings.Join(rec.BlockedReasons, ", "))
+						}
+						if rec.Status == "fail" && rec.Output != "" && !verbose {
+							a.printf("         %s\n", strings.ReplaceAll(rec.Output, "\n", "\n         "))
+						}
+					}
+				}
+			}
+
+			res, err := graphui.RunFlowTests(runCtx, root, opts)
 			if err != nil {
 				return err
 			}
@@ -218,7 +280,7 @@ func newGraphTestCmd(a *app) *cobra.Command {
 				if err := a.printJSON(res); err != nil {
 					return err
 				}
-				if res.Failed > 0 {
+				if res.Failed > 0 || runCtx.Err() != nil {
 					return errFailed
 				}
 				return nil
@@ -250,17 +312,12 @@ func newGraphTestCmd(a *app) *cobra.Command {
 				a.printf("No tests declared in .loom/flows/*.yaml (%d untested path(s)).\n", res.UntestedPaths)
 				return nil
 			}
-			for _, rec := range res.Records {
-				a.printf("%-8s %-20s %-20s (%dms)\n", strings.ToUpper(rec.Status), rec.FlowID, rec.TestID, rec.DurationMs)
-				if rec.Status == "blocked" && len(rec.BlockedReasons) > 0 {
-					a.printf("         blocked: %s\n", strings.Join(rec.BlockedReasons, ", "))
-				}
-				if rec.Status == "fail" && rec.Output != "" {
-					a.printf("         %s\n", strings.ReplaceAll(rec.Output, "\n", "\n         "))
-				}
+			a.printf("\nSummary: %d passed, %d failed, %d blocked, %d untested path(s) (%s)\n",
+				res.Passed, res.Failed, res.Blocked, res.UntestedPaths, time.Since(runStart).Round(time.Millisecond))
+			if runCtx.Err() != nil {
+				a.printf("Interrupted: partial results saved to .loom/test-results.json\n")
+				return errFailed
 			}
-			a.printf("\nSummary: %d passed, %d failed, %d blocked, %d untested path(s)\n",
-				res.Passed, res.Failed, res.Blocked, res.UntestedPaths)
 			if res.Failed > 0 {
 				return errFailed
 			}
@@ -269,5 +326,66 @@ func newGraphTestCmd(a *app) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&kind, "kind", "", "filter tests by kind (unit|integration|ui)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "preview declared tests and prerequisites without executing them")
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "stream live test command stdout/stderr lines")
 	return cmd
+}
+
+var ansiEscapeRe = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+
+func isTTY(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	fi, err := f.Stat()
+	return err == nil && (fi.Mode()&os.ModeCharDevice) != 0
+}
+
+func sanitizeInlineSnippet(s string, maxLen int) string {
+	cleaned := ansiEscapeRe.ReplaceAllString(s, "")
+	var b strings.Builder
+	b.Grow(len(cleaned))
+	lastSpace := true
+	for _, r := range cleaned {
+		if r == '\t' || r == '\n' || r == '\r' || unicode.IsControl(r) || r == ' ' {
+			if !lastSpace {
+				b.WriteByte(' ')
+				lastSpace = true
+			}
+			continue
+		}
+		b.WriteRune(r)
+		lastSpace = false
+	}
+	out := strings.TrimSpace(b.String())
+	if maxLen > 0 {
+		runes := []rune(out)
+		if len(runes) > maxLen {
+			if maxLen > 3 {
+				out = string(runes[:maxLen-3]) + "..."
+			} else {
+				out = string(runes[:maxLen])
+			}
+		}
+	}
+	return out
+}
+
+func formatTestStatus(status string, tty bool) string {
+	padded := fmt.Sprintf("%-8s", status)
+	if !tty {
+		return padded
+	}
+	switch status {
+	case "PASS":
+		return "\033[32m" + padded + "\033[0m"
+	case "FAIL":
+		return "\033[31m" + padded + "\033[0m"
+	case "BLOCKED":
+		return "\033[33m" + padded + "\033[0m"
+	case "RUN":
+		return "\033[36m" + padded + "\033[0m"
+	default:
+		return padded
+	}
 }

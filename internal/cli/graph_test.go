@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/nicchia-code/loom/internal/graphui"
@@ -98,5 +99,68 @@ tests:
 	}
 	if len(statusResp.Flows) != 1 || statusResp.Flows[0].Status != "fresh" {
 		t.Fatalf("expected fresh flow in status, got %+v", statusResp.Flows)
+	}
+}
+
+func TestGraphTestCLIStreaming(t *testing.T) {
+	r := runner{t, t.TempDir()}
+	if err := os.MkdirAll(filepath.Join(r.root, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.root, "src/app.ts"), []byte("export const ok = true;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r.ok("init")
+	r.ok("add", "app", "--kind", "module", "--title", "App", "--file", "src/app.ts")
+	r.ok("graph", "init", "--json")
+
+	flowYAML := `id: app-stream
+title: App Stream
+steps:
+  - id: start
+    kind: trigger
+    label: Start App
+    file: src/app.ts
+tests:
+  - id: stream-ok
+    name: Streams stdout cleanly
+    kind: unit
+    path: [start]
+    file: src/app.ts
+    command: 'echo "hello stream"'
+`
+	if err := os.WriteFile(filepath.Join(r.root, ".loom", "flows", "app-stream.yaml"), []byte(flowYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.ok("graph", "seal")
+
+	out := r.ok("graph", "test")
+	for _, want := range []string{
+		"Running 1 flow test(s)...",
+		"[1/1] RUN",
+		"[1/1] PASS",
+		"Summary: 1 passed, 0 failed, 0 blocked",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("loom graph test missing %q in output:\n%s", want, out)
+		}
+	}
+
+	verboseOut := r.ok("graph", "test", "-v")
+	if !strings.Contains(verboseOut, "| hello stream") {
+		t.Fatalf("loom graph test -v missing live output line:\n%s", verboseOut)
+	}
+
+	jsonOut := r.ok("graph", "test", "--json")
+	if strings.Contains(jsonOut, "Running ") {
+		t.Fatalf("--json output polluted with banner:\n%s", jsonOut)
+	}
+	var parsed graphui.TestRunSummary
+	if err := json.Unmarshal([]byte(jsonOut), &parsed); err != nil {
+		t.Fatalf("loom graph test --json invalid: %v\n%s", err, jsonOut)
+	}
+	if parsed.Passed != 1 || parsed.Failed != 0 {
+		t.Fatalf("unexpected JSON summary: %+v", parsed)
 	}
 }
