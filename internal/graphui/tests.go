@@ -33,15 +33,31 @@ type TestResultsStore struct {
 type RunTestsOptions struct {
 	FlowIDs []string
 	Kind    string // optional filter: unit | integration | ui
+	DryRun  bool   // list tests & prerequisites without executing any command
+}
+
+// TestPreviewItem describes one test in dry-run preview mode.
+type TestPreviewItem struct {
+	FlowID         string   `json:"flowId"`
+	TestID         string   `json:"testId"`
+	Name           string   `json:"name"`
+	Kind           string   `json:"kind"`
+	Path           []string `json:"path"`
+	File           string   `json:"file,omitempty"`
+	Command        string   `json:"command"`
+	Blocked        bool     `json:"blocked"`
+	BlockedReasons []string `json:"blockedReasons,omitempty"`
 }
 
 // TestRunSummary is returned by `loom graph test` and `POST /api/tests/run`.
 type TestRunSummary struct {
-	Records       []TestRunRecord `json:"records"`
-	Passed        int             `json:"passed"`
-	Failed        int             `json:"failed"`
-	Blocked       int             `json:"blocked"`
-	UntestedPaths int             `json:"untestedPaths"`
+	DryRun        bool              `json:"dryRun,omitempty"`
+	Preview       []TestPreviewItem `json:"preview,omitempty"`
+	Records       []TestRunRecord   `json:"records"`
+	Passed        int               `json:"passed"`
+	Failed        int               `json:"failed"`
+	Blocked       int               `json:"blocked"`
+	UntestedPaths int               `json:"untestedPaths"`
 }
 
 func testRecordKey(flowID, testID string) string {
@@ -311,7 +327,40 @@ func RunFlowTests(ctx context.Context, root string, opts RunTestsOptions) (*Test
 
 	envMap, _ := LoadTestEnv(root)
 	store := LoadTestResults(root)
-	summary := &TestRunSummary{Records: []TestRunRecord{}}
+	summary := &TestRunSummary{DryRun: opts.DryRun, Records: []TestRunRecord{}}
+
+	if opts.DryRun {
+		summary.Preview = []TestPreviewItem{}
+		for _, fl := range flows {
+			if len(wantFlow) > 0 && !wantFlow[fl.ID] {
+				continue
+			}
+			for _, t := range fl.Tests {
+				if opts.Kind != "" && t.Kind != opts.Kind {
+					continue
+				}
+				blocked, reasons := CheckTestPrerequisites(root, t, envMap, false)
+				if blocked {
+					summary.Blocked++
+				}
+				summary.Preview = append(summary.Preview, TestPreviewItem{
+					FlowID:         fl.ID,
+					TestID:         t.ID,
+					Name:           t.Name,
+					Kind:           t.Kind,
+					Path:           t.Path,
+					File:           t.File,
+					Command:        t.Command,
+					Blocked:        blocked,
+					BlockedReasons: reasons,
+				})
+			}
+			recMap := flowRecordsFromStore(fl.ID, store)
+			_, ts := EnumerateFlowPaths(root, &fl.FlowSpec, recMap, envMap)
+			summary.UntestedPaths += ts.UntestedPaths
+		}
+		return summary, nil
+	}
 
 	cmdEnv := make([]string, 0, len(envMap))
 	for k, v := range envMap {

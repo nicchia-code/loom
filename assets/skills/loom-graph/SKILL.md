@@ -94,9 +94,20 @@ Attach `risks:` directly to the step where the risk lives (explained conceptuall
 - `warn`: missing input validation, unhandled external timeout/error branch, unbounded query without limit, missing duplicate/conflict check.
 - `info`: missing tests or missing `.loom/requirements/` coverage on a critical step.
 
-## 6. Flow-Driven Automated Tests (`tests:`)
+## 6. Seal and verify the graph (stop here for init / sync)
 
-Every flow graph enumerates all happy and unhappy execution paths from trigger to terminal steps. Generate real deterministic tests covering **all paths**:
+```sh
+loom graph seal
+loom graph status
+```
+
+`loom graph seal` validates every flow schema and locks SHA-256 `source_hashes` of all referenced files. Whenever a source file changes later, only the affected flow(s) become `STALE`.
+
+**CRITICAL**: When the user only asks to init, map, sync, or refresh the graph, **stop here**. Do **not** generate test files or run `loom graph test` unless the user explicitly asks for tests.
+
+## 7. Flow-Driven Automated Tests (`tests:` — ONLY when explicitly requested)
+
+Only when the user asks to generate or link automated tests for the flows, cover the enumerated happy and unhappy paths:
 
 - **`unit` / `integration`**: API handlers, validation, auth, and DB writes (using project runner: `bun test`, `vitest`, `go test`, `pytest`). Mock/stub `external` APIs by default so tests run fast and offline.
 - **`ui`**: End-to-end browser tests (e.g. Playwright) using resilient selectors (`getByRole`, `getByLabel`, `data-testid`) and `requires_url` / Playwright `webServer` config.
@@ -120,12 +131,4 @@ tests:
     requires_env: [SUPABASE_TEST_KEY]
 ```
 
-## 7. Seal, run, and verify
-
-```sh
-loom graph seal
-loom graph test
-loom graph status
-```
-
-`loom graph seal` validates every flow schema and locks SHA-256 `source_hashes`. `loom graph test` executes declared tests deterministically (loading unversioned `.env*` files without exposing values) and updates `.loom/test-results.json` for the canvas (`PASS` / `FAIL` / `BLOCKED` / `UNTESTED`). Whenever a source file changes later, only the affected flow(s) become `STALE`.
+After adding `tests:`, run `loom graph seal` and preview them with `loom graph test --dry-run` (do not execute `loom graph test` unless the user asks to run them).

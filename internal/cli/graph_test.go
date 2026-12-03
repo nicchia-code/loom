@@ -71,6 +71,15 @@ tests:
 		t.Fatalf("unexpected seal output: %+v", sealed)
 	}
 
+	dryOut := r.ok("graph", "test", "--dry-run", "--json")
+	var dryRes graphui.TestRunSummary
+	if err := json.Unmarshal([]byte(dryOut), &dryRes); err != nil {
+		t.Fatalf("loom graph test --dry-run --json invalid: %v\n%s", err, dryOut)
+	}
+	if !dryRes.DryRun || len(dryRes.Preview) != 1 || len(dryRes.Records) != 0 {
+		t.Fatalf("unexpected dry-run output: %+v", dryRes)
+	}
+
 	testOut := r.ok("graph", "test", "--json")
 	var testRes graphui.TestRunSummary
 	if err := json.Unmarshal([]byte(testOut), &testRes); err != nil {

@@ -194,7 +194,10 @@ func newGraphStatusCmd(a *app) *cobra.Command {
 }
 
 func newGraphTestCmd(a *app) *cobra.Command {
-	var kind string
+	var (
+		kind   string
+		dryRun bool
+	)
 	cmd := &cobra.Command{
 		Use:   "test [flow-id...]",
 		Short: "Run deterministic flow tests (loading unversioned .env) and save results for loom graph",
@@ -206,6 +209,7 @@ func newGraphTestCmd(a *app) *cobra.Command {
 			res, err := graphui.RunFlowTests(cmd.Context(), root, graphui.RunTestsOptions{
 				FlowIDs: args,
 				Kind:    kind,
+				DryRun:  dryRun,
 			})
 			if err != nil {
 				return err
@@ -217,6 +221,28 @@ func newGraphTestCmd(a *app) *cobra.Command {
 				if res.Failed > 0 {
 					return errFailed
 				}
+				return nil
+			}
+
+			if dryRun {
+				if len(res.Preview) == 0 {
+					a.printf("No tests declared in .loom/flows/*.yaml (%d untested path(s)).\n", res.UntestedPaths)
+					return nil
+				}
+				for _, p := range res.Preview {
+					status := "READY"
+					if p.Blocked {
+						status = "BLOCKED"
+					}
+					a.printf("%-8s %-20s %-20s [%s] %s\n", status, p.FlowID, p.TestID, p.Kind, p.Name)
+					a.printf("         path: %s\n", strings.Join(p.Path, " -> "))
+					a.printf("         cmd:  %s\n", p.Command)
+					if len(p.BlockedReasons) > 0 {
+						a.printf("         blocked: %s\n", strings.Join(p.BlockedReasons, ", "))
+					}
+				}
+				a.printf("\nDry run: %d test(s), %d blocked, %d untested path(s) (nothing executed)\n",
+					len(res.Preview), res.Blocked, res.UntestedPaths)
 				return nil
 			}
 
@@ -242,5 +268,6 @@ func newGraphTestCmd(a *app) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&kind, "kind", "", "filter tests by kind (unit|integration|ui)")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "preview declared tests and prerequisites without executing them")
 	return cmd
 }
