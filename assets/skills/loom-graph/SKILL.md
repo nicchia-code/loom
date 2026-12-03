@@ -107,28 +107,63 @@ loom graph status
 
 ## 7. Flow-Driven Automated Tests (`tests:` — ONLY when explicitly requested)
 
-Only when the user asks to generate or link automated tests for the flows, cover the enumerated happy and unhappy paths:
+Only when the user asks to generate or link automated tests for the flows, follow all three steps below in order:
 
-- **`unit` / `integration`**: API handlers, validation, auth, and DB writes (using project runner: `bun test`, `vitest`, `go test`, `pytest`). Mock/stub `external` APIs by default so tests run fast and offline.
-- **`ui`**: End-to-end browser tests (e.g. Playwright) using resilient selectors (`getByRole`, `getByLabel`, `data-testid`) and `requires_url` / Playwright `webServer` config.
-- **Secrets & Fixtures**: **Never** write secrets into `.loom/`. List only variable names in `requires_env: [STRIPE_TEST_KEY]` (read from unversioned `.env.test.local` / `.env.test` / `.env`) and fixture paths in `requires_files`.
+### 7.1 Interview & align BEFORE writing any test code (mandatory)
+
+Inspect every enumerated happy and unhappy path in `.loom/flows/*.yaml` (via `loom graph --json`) and identify all inputs, documents, external services, and environments needed. Then **ask the user before writing tests** (using your harness's interactive question tool such as `ask_question` / `AskUserQuestion` when available, or a concise plain-text interview):
+
+1. **Documents & file fixtures** (PDF, CSV, XLSX, images, uploads, structured payloads):
+   - Ask whether the user wants to provide real sample documents (placed in e.g. `testdata/` and declared via `requires_files:`) or have synthetic fixtures generated.
+   - Propose and confirm **realistic unhappy-path mutations**: corrupted/truncated bytes, empty 0-byte file, wrong MIME/extension, oversized file, malformed columns, or missing required fields.
+2. **External APIs & secrets**:
+   - Ask which `external` steps should use deterministic mocks/stubs by default vs. live sandbox calls gated by `requires_env:` (values stored only in unversioned `.env.test.local` / `.env.test` / `.env`).
+3. **Database & Auth setup**:
+   - Confirm how DB/auth should run in tests (local test DB, isolated schema/rollback, or mock/stub) and which user roles/permissions must be exercised.
+4. **UI / E2E tests**:
+   - Confirm which flows need browser E2E tests (e.g. Playwright), the local `requires_url` / `webServer` startup command, and resilient selectors (`getByRole`, `getByLabel`, `data-testid`).
+
+Present one concise **Test Plan** (paths covered + fixture/mutation strategy + mocks vs. `.env` keys) and wait for confirmation before writing test files.
+
+### 7.2 Generate realistic fixtures & tests (happy + unhappy + UI)
+
+- Cover **every** enumerated happy and unhappy path — do not skip unhappy branches or fake them with trivial always-passing assertions.
+- For document/file unhappy paths, use **real mutated/corrupted fixtures** (e.g. truncated/corrupted PDF bytes, malformed CSV, empty upload, wrong MIME) derived from the agreed sample or synthetic baseline.
+- **`unit` / `integration`**: API handlers, validation, auth, and DB writes (using project runner: `bun test`, `vitest`, `go test`, `pytest`).
+- **`ui`**: End-to-end browser tests (e.g. Playwright) with resilient selectors (`getByRole`, `getByLabel`, `data-testid`) and `requires_url` / `webServer`.
+- **Secrets & Fixtures**: **Never** write secrets into `.loom/`. List only variable names in `requires_env: [STRIPE_TEST_KEY]` and fixture paths in `requires_files: [testdata/sample.pdf]`.
 
 ```yaml
 tests:
-  - id: happy-create-link
-    name: Creates short link for authenticated user
+  - id: happy-upload-invoice
+    name: Parses and stores valid PDF invoice
     kind: integration        # unit | integration | ui
-    path: [entry, check-auth, save-link, ok-resp]
-    file: tests/links.test.ts
-    command: bun test tests/links.test.ts -t "creates short link"
-  - id: unhappy-unauth
-    name: Rejects unauthenticated request with 401
+    path: [entry, validate-file, extract-data, save-invoice, ok-resp]
+    file: tests/invoice-upload.test.ts
+    command: bun test tests/invoice-upload.test.ts -t "valid PDF"
+    requires_files: [testdata/invoice-valid.pdf]
+  - id: unhappy-corrupted-pdf
+    name: Rejects corrupted PDF bytes cleanly with 422
+    kind: integration
+    path: [entry, validate-file, err-invalid-file]
+    file: tests/invoice-upload.test.ts
+    command: bun test tests/invoice-upload.test.ts -t "corrupted PDF"
+    requires_files: [testdata/invoice-corrupted.pdf]
+  - id: unhappy-unauth-ui
+    name: Redirects unauthenticated user in browser
     kind: ui
     path: [entry, check-auth, err-unauth]
-    file: tests/e2e/links.spec.ts
-    command: npx playwright test tests/e2e/links.spec.ts -g "unauthenticated"
+    file: tests/e2e/invoices.spec.ts
+    command: npx playwright test tests/e2e/invoices.spec.ts -g "unauthenticated"
     requires_url: http://127.0.0.1:3000
     requires_env: [SUPABASE_TEST_KEY]
 ```
 
-After adding `tests:`, run `loom graph seal` and preview them with `loom graph test --dry-run` (do not execute `loom graph test` unless the user asks to run them).
+### 7.3 Seal & preview first
+
+```sh
+loom graph seal
+loom graph test --dry-run
+```
+
+Show the dry-run summary to the user so they can review tests and prerequisites (`READY` / `BLOCKED` / `UNTESTED`) before running `loom graph test` — do **not** execute `loom graph test` until the user confirms or asks to run them.
