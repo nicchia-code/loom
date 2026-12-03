@@ -582,47 +582,40 @@
     .stat-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; }
     .stat-val { font-size: 15px; font-weight: 700; margin-top: 2px; font-family: var(--mono); }
 
+    .prose-body {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: #101521;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+
+    .anchor-box {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      background: #101521;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 9px;
+      word-break: break-all;
+    }
+
     .file-row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      padding: 6px 8px;
+      padding: 5px 8px;
       border-radius: 6px;
       border: 1px solid var(--border);
       background: #101521;
       margin-bottom: 5px;
       font-family: var(--mono);
       font-size: 11px;
-      cursor: pointer;
-    }
-    .file-row:hover { border-color: var(--component); }
-
-    .code-view {
-      background: #090c12;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 0;
-      font-family: var(--mono);
-      font-size: 11px;
-      line-height: 1.45;
-      overflow: auto;
-      max-height: 290px;
-      color: #d5e0f2;
-    }
-    .code-line {
-      display: flex;
-      padding: 0 10px;
-      white-space: pre;
-    }
-    .code-line.hl {
-      background: rgba(99, 102, 241, 0.22);
-      border-left: 2px solid var(--flow);
-    }
-    .code-ln {
-      width: 38px;
-      flex-shrink: 0;
-      color: var(--text-dim);
-      user-select: none;
+      color: var(--text-muted);
     }
 
     .risk-card { border-left: 3px solid var(--warn); }
@@ -816,8 +809,6 @@
       zoom: 1,
       autoRefresh: false,
       autoTimer: null,
-      previewData: null,
-      previewHighlight: null,
     };
 
     const el = {
@@ -966,7 +957,7 @@
             </div>
             <div class="nav-sub">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.trigger || f.id)}</span>
-              <span>${(f.steps || []).length}s${f.riskCount > 0 ? ` · ${f.riskCount}r` : ""}</span>
+              <span>${f.language ? `${esc(f.language)} · ` : ""}${(f.steps || []).length}s${f.riskCount > 0 ? ` · ${f.riskCount}r` : ""}</span>
             </div>
           </button>`;
         })
@@ -1127,7 +1118,6 @@
         card.style.left = `${pos.x}px`;
         card.style.top = `${pos.y}px`;
 
-        const loc = s.file ? (s.lines ? `${s.file}:${s.lines}` : s.file) : s.id;
         card.innerHTML = `
           <div class="node-accent"></div>
           ${s.kind !== "trigger" ? '<div class="port port-in"></div>' : ""}
@@ -1138,8 +1128,7 @@
               ${(s.risks || []).length > 0 ? `<span class="risk-dot${hasErrRisk ? " has-error" : ""}">${s.risks.length} risk${s.risks.length > 1 ? "s" : ""}</span>` : ""}
             </div>
             <div class="node-title">${esc(s.label || s.id)}</div>
-            <div class="node-id">${esc(loc)}</div>
-            ${s.summary ? `<div class="node-summary">${esc(s.summary)}</div>` : ""}
+            ${s.summary ? `<div class="node-summary">${esc(s.summary)}</div>` : `<div class="node-id">${esc(s.id)}</div>`}
             <div class="node-meta">
               <span>in:${(s.inputs || []).length}</span>
               <span>out:${(s.outputs || []).length}</span>
@@ -1322,18 +1311,8 @@
     function selectItem(itemId, center = false) {
       state.selectedId = itemId;
       state.activeTab = "inspector";
-      state.previewData = null;
-      state.previewHighlight = null;
       syncTabButtons();
       renderCanvas();
-
-      if (state.viewMode === "flow") {
-        const fl = activeFlow();
-        const step = fl?.steps?.find((s) => s.id === itemId);
-        if (step?.file) {
-          loadFilePreview(step.file, parseLineRange(step.lines));
-        }
-      }
       renderDrawer();
 
       if (center) centerOnItem(itemId);
@@ -1352,8 +1331,6 @@
       state.viewMode = "flow";
       state.activeFlowId = flowId;
       state.selectedId = stepId;
-      state.previewData = null;
-      state.previewHighlight = null;
       const fl = activeFlow();
       if (fl) computeFlowLayout(fl, false);
       renderSidebar();
@@ -1369,8 +1346,6 @@
     function switchToOverview(nodeId = null) {
       state.viewMode = "overview";
       state.selectedId = nodeId;
-      state.previewData = null;
-      state.previewHighlight = null;
       if (state.snap) computeOverviewLayout(state.snap.nodes || [], false);
       renderSidebar();
       renderCanvas();
@@ -1428,56 +1403,21 @@
       }
     }
 
-    function parseLineRange(str) {
-      if (!str) return null;
-      const m = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(str.trim());
-      if (!m) return null;
-      const start = Number(m[1]);
-      const end = m[2] ? Number(m[2]) : start;
-      return { start, end };
-    }
-
-    function renderCodeBlock(data, hlRange) {
-      if (!data) return "";
-      const lines = (data.content || "").split("\n");
-      const htmlLines = lines
-        .map((line, idx) => {
-          const ln = idx + 1;
-          const isHl = hlRange && ln >= hlRange.start && ln <= hlRange.end;
-          return `<div class="code-line${isHl ? " hl" : ""}" data-ln="${ln}"><span class="code-ln">${ln}</span><span>${esc(line)}</span></div>`;
-        })
-        .join("");
-      return `
-        <div style="margin-top:8px;">
-          <div style="font-family:var(--mono);font-size:11px;color:var(--component);margin-bottom:4px;">
-            ${esc(data.path)} (${data.lines} lines${hlRange ? ` · highlighted ${hlRange.start}-${hlRange.end}` : ""}${data.truncated ? ", truncated" : ""})
-          </div>
-          <div class="code-view" id="codePreviewBox">${htmlLines}</div>
-        </div>
-      `;
-    }
-
-    function scrollCodeToHighlight() {
-      const box = document.getElementById("codePreviewBox");
-      if (!box) return;
-      const hl = box.querySelector(".code-line.hl");
-      if (hl) {
-        box.scrollTop = Math.max(0, hl.offsetTop - box.offsetTop - 40);
-      }
-    }
-
     function renderStepInspector() {
       const fl = activeFlow();
       const s = fl?.steps?.find((x) => x.id === state.selectedId);
       if (!fl || !s) {
         el.drawerContent.innerHTML = `<div class="card">
-          <strong>${fl ? esc(fl.title || fl.id) : "Flow Inspector"}</strong>
-          <p style="color:var(--text-muted);margin:6px 0 0;">${fl?.summary ? esc(fl.summary) : "Click any step on the canvas to inspect its inputs, outputs, live source lines, and semantic risks."}</p>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <strong>${fl ? esc(fl.title || fl.id) : "Flow Inspector"}</strong>
+            ${fl?.language ? `<span class="proj-name">${esc(fl.language)}</span>` : ""}
+          </div>
+          <p style="color:var(--text-muted);margin:6px 0 0;">${fl?.summary ? esc(fl.summary) : "Click any step on the canvas to inspect its inputs, outputs, transitions, and semantic risks."}</p>
         </div>`;
         return;
       }
 
-      const loc = s.file ? (s.lines ? `${s.file}:${s.lines}` : s.file) : "no file anchored";
+      const loc = s.file ? (s.lines ? `${s.file}:${s.lines}` : s.file) : "";
       const stepRisks = state.snap.risks.filter((r) => r.flowId === fl.id && r.stepId === s.id);
 
       el.drawerContent.innerHTML = `
@@ -1488,7 +1428,6 @@
               <span style="font-family:var(--mono);font-size:10.5px;color:var(--text-dim);">${esc(fl.id)} / ${esc(s.id)}</span>
             </div>
             <h3 style="margin:8px 0 2px;font-size:16px;">${esc(s.label || s.id)}</h3>
-            <div style="font-family:var(--mono);font-size:11px;color:var(--component);">${esc(loc)}</div>
             ${s.summary ? `<p style="margin:8px 0 0;color:var(--text-muted);line-height:1.45;">${esc(s.summary)}</p>` : ""}
           </div>
         </div>
@@ -1520,14 +1459,11 @@
           </div>
         </div>
 
-        <div class="section">
-          <div class="section-title">Source Code</div>
-          ${s.file
-            ? state.previewData
-              ? renderCodeBlock(state.previewData, state.previewHighlight)
-              : '<div class="card" style="color:var(--text-muted)">Loading file...</div>'
-            : '<div class="card" style="color:var(--text-muted)">No source file attached to this step.</div>'}
-        </div>
+        ${loc ? `
+          <div class="section">
+            <div class="section-title">Anchor</div>
+            <div class="anchor-box">${esc(loc)}</div>
+          </div>` : ""}
 
         <div class="section">
           <div class="section-title">Send to Agent</div>
@@ -1561,7 +1497,7 @@
         const instr = document.getElementById("agentInstruction").value.trim() || "Review and improve this flow step.";
         const prompt = [
           `In Loom flow \`${fl.id}\` (${fl.path}), step \`${s.id}\` (\`${s.label}\`):`,
-          `- Location: ${loc}`,
+          `- Anchor: ${loc || "(none)"}`,
           `- Inputs: ${(s.inputs || []).join(", ") || "(none)"}`,
           `- Outputs: ${(s.outputs || []).join(", ") || "(none)"}`,
           `- Task: ${instr}`,
@@ -1569,8 +1505,6 @@
         ].join("\n");
         copyText(prompt);
       });
-
-      scrollCodeToHighlight();
     }
 
     function renderNodeInspector() {
@@ -1578,7 +1512,7 @@
       if (!n) {
         el.drawerContent.innerHTML = `<div class="card">
           <strong>Architecture Overview</strong>
-          <p style="color:var(--text-muted);margin:6px 0 0;">Select any node to inspect extracted code signals, linked requirements, live file previews, or switch to a focused Flow on the left.</p>
+          <p style="color:var(--text-muted);margin:6px 0 0;">Select any node to inspect schematic responsibilities, connections, linked requirements, or switch to a focused Flow on the left.</p>
         </div>`;
         return;
       }
@@ -1609,18 +1543,19 @@
             <h3 style="margin:8px 0 2px;font-size:16px;">${esc(n.title || n.id)}</h3>
             <div style="font-family:var(--mono);font-size:11px;color:var(--text-dim);">${esc(n.id)}</div>
             ${n.summary ? `<p style="margin:8px 0 0;color:var(--text-muted);line-height:1.45;">${esc(n.summary)}</p>` : ""}
+            ${n.body ? `<div class="prose-body">${esc(n.body.trim())}</div>` : ""}
           </div>
         </div>
 
         <div class="section">
-          <div class="section-title">Extracted Code Data</div>
+          <div class="section-title">Schematic Signals</div>
           <div class="signal-grid">
             <div class="stat-box"><div class="stat-label">Files</div><div class="stat-val">${(n.resolvedFiles || []).length}</div></div>
             <div class="stat-box"><div class="stat-label">Lines</div><div class="stat-val">${n.signals?.lineCount || 0}</div></div>
           </div>
           ${renderSignalGroup("Routes / Commands", n.signals?.routes)}
           ${renderSignalGroup("Models / Types / Tables", n.signals?.models)}
-          ${renderSignalGroup("External Signals", n.signals?.externals)}
+          ${renderSignalGroup("External Services", n.signals?.externals)}
         </div>
 
         <div class="section">
@@ -1649,11 +1584,10 @@
         </div>
 
         <div class="section">
-          <div class="section-title">Files & Live Code Preview</div>
+          <div class="section-title">Anchored Files (${(n.resolvedFiles || []).length})</div>
           ${(n.resolvedFiles || []).length === 0
             ? '<div class="card" style="color:var(--text-muted)">No matching files on disk.</div>'
-            : n.resolvedFiles.map((f) => `<div class="file-row" data-file="${esc(f)}"><span>${esc(f)}</span><span>View</span></div>`).join("")}
-          ${state.previewData ? renderCodeBlock(state.previewData, null) : ""}
+            : n.resolvedFiles.map((f) => `<div class="file-row"><span>${esc(f)}</span></div>`).join("")}
         </div>
 
         <div class="section">
@@ -1676,9 +1610,6 @@
 
       el.drawerContent.querySelectorAll("[data-jump]").forEach((btn) => {
         btn.addEventListener("click", () => selectItem(btn.dataset.jump, true));
-      });
-      el.drawerContent.querySelectorAll("[data-file]").forEach((row) => {
-        row.addEventListener("click", () => loadFilePreview(row.dataset.file, null));
       });
       el.drawerContent.querySelectorAll("[data-copy-prompt]").forEach((btn) => {
         btn.addEventListener("click", () => copyText(btn.dataset.copyPrompt));
@@ -1703,22 +1634,6 @@
         <div style="font-size:11px;color:var(--text-dim);margin-bottom:5px;">${esc(title)}</div>
         <div class="chip-list">${items.map((x) => `<span class="chip static">${esc(x)}</span>`).join("")}</div>
       </div>`;
-    }
-
-    async function loadFilePreview(relPath, hlRange) {
-      try {
-        const res = await fetch(`/api/file?path=${encodeURIComponent(relPath)}`);
-        const data = await res.json();
-        if (!res.ok) {
-          showToast(data.error || "Failed to load file");
-          return;
-        }
-        state.previewData = data;
-        state.previewHighlight = hlRange;
-        renderDrawer();
-      } catch {
-        showToast("Error loading file preview");
-      }
     }
 
     function renderRisksTab() {

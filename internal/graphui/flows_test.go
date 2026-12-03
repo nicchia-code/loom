@@ -11,9 +11,12 @@ func TestFlowLifecycleSealAndStaleness(t *testing.T) {
 	root := setupFixtureProject(t)
 
 	// 1. Init creates .loom/flows/ and extracts candidate entrypoints
-	bp, err := InitFlowsContext(root)
+	bp, err := InitFlowsContext(root, "it")
 	if err != nil {
 		t.Fatalf("InitFlowsContext: %v", err)
+	}
+	if bp.Language != "it" {
+		t.Fatalf("expected Language=it, got %q", bp.Language)
 	}
 	if _, err := os.Stat(filepath.Join(root, ".loom", "flows")); err != nil {
 		t.Fatalf(".loom/flows not created: %v", err)
@@ -25,7 +28,8 @@ func TestFlowLifecycleSealAndStaleness(t *testing.T) {
 	// 2. Write an unsealed flow referencing src/routes/links.ts and internal/db/links.go
 	flowPath := filepath.Join(root, ".loom", "flows", "create-link.yaml")
 	flowYAML := `id: create-link
-title: Create Link
+title: Crea Link Breve
+language: it
 trigger: POST /links
 steps:
   - id: entry
@@ -65,8 +69,8 @@ steps:
 	if len(issues) != 0 {
 		t.Fatalf("unexpected flow validation issues: %+v", issues)
 	}
-	if len(flows) != 1 || flows[0].Status != "unsealed" {
-		t.Fatalf("expected unsealed flow, got %+v", flows)
+	if len(flows) != 1 || flows[0].Status != "unsealed" || flows[0].Language != "it" {
+		t.Fatalf("expected unsealed italian flow, got %+v", flows)
 	}
 
 	// 3. SealFlows stamps SHA-256 hashes -> status becomes fresh
@@ -127,7 +131,7 @@ steps:
 
 func TestFlowValidationRejectsBrokenNextTarget(t *testing.T) {
 	root := setupFixtureProject(t)
-	if _, err := InitFlowsContext(root); err != nil {
+	if _, err := InitFlowsContext(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	badYAML := `id: broken

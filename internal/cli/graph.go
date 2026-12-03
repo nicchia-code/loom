@@ -54,7 +54,8 @@ func newGraphCmd(a *app) *cobra.Command {
 }
 
 func newGraphInitCmd(a *app) *cobra.Command {
-	return &cobra.Command{
+	var lang string
+	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Prepare .loom/flows/ and print an agent blueprint to decompose the codebase into n8n flows",
 		Args:  cobra.NoArgs,
@@ -63,7 +64,7 @@ func newGraphInitCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			bp, err := graphui.InitFlowsContext(root)
+			bp, err := graphui.InitFlowsContext(root, lang)
 			if err != nil {
 				return err
 			}
@@ -72,6 +73,9 @@ func newGraphInitCmd(a *app) *cobra.Command {
 			}
 
 			a.printf("Initialized %s/ in %s\n\n", bp.FlowsDir, bp.ProjectRoot)
+			if bp.Language != "" {
+				a.printf("Flow prose language: %s\n\n", bp.Language)
+			}
 			a.printf("Nodes (%d):\n", len(bp.NodesSummary))
 			for _, n := range bp.NodesSummary {
 				a.printf("  - %s [%s] (%d files)\n", n.ID, n.Kind, len(n.ResolvedFiles))
@@ -95,6 +99,8 @@ func newGraphInitCmd(a *app) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&lang, "lang", "", "human language for flow titles, labels, summaries and risks (default: match conversation)")
+	return cmd
 }
 
 func newGraphSealCmd(a *app) *cobra.Command {

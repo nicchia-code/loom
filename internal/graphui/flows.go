@@ -38,6 +38,7 @@ var ValidBranchTypes = []string{"", "ok", "error", "cond"}
 type FlowSpec struct {
 	ID           string            `yaml:"id,omitempty" json:"id"`
 	Title        string            `yaml:"title" json:"title"`
+	Language     string            `yaml:"language,omitempty" json:"language,omitempty"`
 	Summary      string            `yaml:"summary,omitempty" json:"summary,omitempty"`
 	Trigger      string            `yaml:"trigger,omitempty" json:"trigger,omitempty"`
 	Tags         []string          `yaml:"tags,omitempty" json:"tags"`
@@ -93,13 +94,14 @@ type SealResult struct {
 
 // InitBlueprint gives an agent everything needed to author/update .loom/flows/*.yaml.
 type InitBlueprint struct {
-	ProjectRoot           string               `json:"projectRoot"`
-	FlowsDir              string               `json:"flowsDir"`
-	ExistingFlows         []FlowStatusSummary  `json:"existingFlows"`
-	CandidateEntrypoints  []string             `json:"candidateEntrypoints"`
-	NodesSummary          []NodeBlueprintEntry `json:"nodesSummary"`
-	SchemaExample         string               `json:"schemaExample"`
-	NextSteps             []string             `json:"nextSteps"`
+	ProjectRoot          string               `json:"projectRoot"`
+	FlowsDir             string               `json:"flowsDir"`
+	Language             string               `json:"language,omitempty"`
+	ExistingFlows        []FlowStatusSummary  `json:"existingFlows"`
+	CandidateEntrypoints []string             `json:"candidateEntrypoints"`
+	NodesSummary         []NodeBlueprintEntry `json:"nodesSummary"`
+	SchemaExample        string               `json:"schemaExample"`
+	NextSteps            []string             `json:"nextSteps"`
 }
 
 // FlowStatusSummary is a compact status entry used by InitBlueprint and `loom graph status`.
@@ -283,7 +285,9 @@ func SealFlows(root string, filterIDs []string) ([]SealResult, error) {
 }
 
 // InitFlowsContext ensures .loom/flows/ exists and produces an agent-ready blueprint.
-func InitFlowsContext(root string) (*InitBlueprint, error) {
+// lang optionally specifies the human language (e.g. "it", "en") for flow prose;
+// if empty, the agent matches the user's conversation language.
+func InitFlowsContext(root, lang string) (*InitBlueprint, error) {
 	flowsAbs := filepath.Join(root, loom.Dir, FlowsDir)
 	if err := os.MkdirAll(flowsAbs, 0o755); err != nil {
 		return nil, err
@@ -340,16 +344,24 @@ func InitFlowsContext(root string) (*InitBlueprint, error) {
 	}
 	slices.Sort(entrypoints)
 
+	lang = strings.TrimSpace(lang)
+	langInstruction := "Write all human-facing labels, summaries, I/O descriptions, and risks in the user's language (never translate actual code, file paths, or symbol names), and set `language:` on each flow."
+	if lang != "" {
+		langInstruction = fmt.Sprintf("Write all human-facing labels, summaries, I/O descriptions, and risks in language %q (never translate actual code, file paths, or symbol names), and set `language: %s` on each flow.", lang, lang)
+	}
+
 	return &InitBlueprint{
 		ProjectRoot:          p.Root,
 		FlowsDir:             loom.Dir + "/" + FlowsDir,
+		Language:             lang,
 		ExistingFlows:        existing,
 		CandidateEntrypoints: entrypoints,
 		NodesSummary:         nodesSummary,
 		SchemaExample:        flowSchemaExample(),
 		NextSteps: []string{
-			"Decompose the codebase into focused 4-9 step end-to-end business flows (one .loom/flows/<id>.yaml per flow).",
-			"For each step, set kind (trigger|auth|validate|logic|db_read|db_write|external|response|error), file, lines, inputs, outputs, next branches, and semantic risks.",
+			langInstruction,
+			"Decompose the codebase into focused 4-7 high-level schematic steps per end-to-end business flow (one .loom/flows/<id>.yaml per flow; omit low-level code plumbing and snippets).",
+			"For each step, set kind (trigger|auth|validate|logic|db_read|db_write|external|response|error), schematic label/summary, conceptual inputs/outputs, next branches, semantic risks, plus file/lines as background anchors.",
 			"Run `loom graph seal` to validate flows and lock SHA-256 source_hashes.",
 			"Run `loom graph` to inspect all flows interactively in the browser.",
 		},
@@ -558,52 +570,53 @@ func normalizeRelPath(p string) string {
 func flowSchemaExample() string {
 	return `id: create-link
 title: Create Short Link
-summary: Validates input, ensures unique code, and persists link for authenticated user
+language: en
+summary: Validates link request, verifies user session, and persists short link
 trigger: POST /links
 tags: [api, links]
 steps:
   - id: entry
     kind: trigger
-    label: POST /links
+    label: Receive Create Link Request
     node: links-api
     file: src/routes/links.ts
     lines: 10-18
-    outputs: [body: CreateLinkInput]
+    outputs: [Destination URL, Requested slug]
     next:
       - to: check-auth
         branch: ok
   - id: check-auth
     kind: auth
-    label: Require Authenticated User
+    label: Verify User Session
     file: src/middleware/auth.ts
     lines: 5-20
-    outputs: [user: User]
+    outputs: [Authenticated user]
     next:
       - to: save-link
         label: authenticated
         branch: ok
       - to: err-unauth
-        label: missing token
+        label: missing or expired session
         branch: error
   - id: save-link
     kind: db_write
-    label: Insert Link Row
+    label: Persist New Short Link
     node: links-db
     file: src/db/links.ts
     lines: 22-38
-    inputs: [user.id, body.url, body.slug]
-    outputs: [link: Link]
+    inputs: [Authenticated user, Destination URL, Requested slug]
+    outputs: [Created link record]
     risks:
       - severity: warn
-        message: No explicit rate limit before insert
+        message: No rate limit or duplicate slug check before insert
     next:
       - to: ok-resp
         branch: ok
   - id: ok-resp
     kind: response
-    label: 201 Created (Link JSON)
-    inputs: [link]
+    label: Return Created Link
+    inputs: [Created link record]
   - id: err-unauth
     kind: error
-    label: 401 Unauthorized`
+    label: Reject Unauthenticated Request`
 }

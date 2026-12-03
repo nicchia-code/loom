@@ -33,14 +33,14 @@ func TestGraphCmdJSON(t *testing.T) {
 		t.Fatalf("expected AppCfg signal extracted, got %v", snap.Nodes[0].Signals.Models)
 	}
 
-	// Test `loom graph init --json`, writing a flow, `loom graph seal`, and `loom graph status --json`.
-	initOut := r.ok("graph", "init", "--json")
+	// Test `loom graph init --lang it --json`, writing a flow, `loom graph seal`, and `loom graph status --json`.
+	initOut := r.ok("graph", "init", "--lang", "it", "--json")
 	var bp graphui.InitBlueprint
 	if err := json.Unmarshal([]byte(initOut), &bp); err != nil {
 		t.Fatalf("loom graph init --json invalid: %v\n%s", err, initOut)
 	}
-	if bp.FlowsDir != ".loom/flows" {
-		t.Fatalf("unexpected FlowsDir: %s", bp.FlowsDir)
+	if bp.FlowsDir != ".loom/flows" || bp.Language != "it" {
+		t.Fatalf("unexpected blueprint: %+v", bp)
 	}
 
 	flowYAML := `id: app-boot
