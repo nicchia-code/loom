@@ -1,0 +1,1329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Loom Graph — Visual Architecture & Risk Canvas</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-panel: #121722;
+      --bg-card: #171d2b;
+      --bg-card-hover: #1d2538;
+      --border: #263147;
+      --border-strong: #394a6d;
+      --text: #e6edf7;
+      --text-muted: #8b9bb4;
+      --text-dim: #62728d;
+      --flow: #6366f1;
+      --component: #06b6d4;
+      --module: #10b981;
+      --data: #f59e0b;
+      --external: #f43f5e;
+      --error: #ef4444;
+      --warn: #f59e0b;
+      --info: #38bdf8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: 52px 1fr;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Top Toolbar */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+      overflow-x: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      margin-right: 4px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background: linear-gradient(135deg, var(--flow), var(--component));
+      box-shadow: 0 0 10px rgba(99, 102, 241, 0.6);
+    }
+    .proj-name {
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 12px;
+      padding: 2px 7px;
+      background: #1b2232;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+    }
+
+    .sep {
+      width: 1px;
+      height: 22px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+
+    .search-input {
+      background: #0d1119;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 5px 10px;
+      width: 185px;
+      font-size: 12px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--flow); }
+
+    .pill-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #151b28;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .pill.active {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: #1e273b;
+    }
+    .pill .swatch {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .btn {
+      background: #182032;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #212b42; border-color: var(--border-strong); }
+    .btn.active { background: #263150; border-color: var(--flow); color: #fff; }
+    .btn-primary { background: var(--flow); border-color: var(--flow); color: #fff; }
+    .btn-primary:hover { filter: brightness(1.1); }
+
+    .spacer { flex: 1; }
+
+    .cov-badge {
+      font-size: 11px;
+      color: var(--text-muted);
+      background: #151b28;
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 410px;
+      height: 100%;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Canvas */
+    .canvas-wrap {
+      position: relative;
+      overflow: hidden;
+      background-color: var(--bg);
+      background-image: radial-gradient(rgba(139, 155, 180, 0.18) 1px, transparent 1px);
+      background-size: 24px 24px;
+      cursor: grab;
+      user-select: none;
+    }
+    .canvas-wrap.panning { cursor: grabbing; }
+
+    .stage {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    svg.edges-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .edge-path {
+      fill: none;
+      stroke-width: 2;
+      transition: stroke 0.15s, opacity 0.15s;
+    }
+    .edge-path.calls { stroke: #6366f1; opacity: 0.72; }
+    .edge-path.depends_on { stroke: #64748b; stroke-dasharray: 5 4; opacity: 0.65; }
+    .edge-path.part_of { stroke: #334155; stroke-dasharray: 2 4; opacity: 0.55; }
+    .edge-path.missing { stroke: var(--error); stroke-dasharray: 4 3; opacity: 0.85; }
+    .edge-path.highlight { stroke-width: 3; opacity: 1; }
+    .edge-path.dimmed { opacity: 0.14; }
+
+    /* n8n-style Node Card */
+    .node-card {
+      position: absolute;
+      width: 248px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+      cursor: pointer;
+      transition: border-color 0.12s, box-shadow 0.12s, opacity 0.15s;
+    }
+    .node-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+    .node-card.selected {
+      border-color: #818cf8;
+      box-shadow: 0 0 0 2px rgba(129, 140, 248, 0.35), 0 12px 30px rgba(0, 0, 0, 0.55);
+    }
+    .node-card.dimmed { opacity: 0.25; }
+
+    .node-accent {
+      height: 4px;
+      border-top-left-radius: 9px;
+      border-top-right-radius: 9px;
+    }
+    .kind-flow .node-accent { background: var(--flow); }
+    .kind-component .node-accent { background: var(--component); }
+    .kind-module .node-accent { background: var(--module); }
+    .kind-data .node-accent { background: var(--data); }
+    .kind-external .node-accent { background: var(--external); }
+
+    .port {
+      position: absolute;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      margin-top: -5px;
+      border-radius: 50%;
+      background: #0d1119;
+      border: 2px solid var(--border-strong);
+    }
+    .port-in { left: -6px; }
+    .port-out { right: -6px; }
+
+    .node-body {
+      padding: 10px 12px;
+    }
+    .node-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .kind-badge {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #101521;
+      border: 1px solid var(--border);
+    }
+    .kind-flow .kind-badge { color: #a5b4fc; border-color: rgba(99, 102, 241, 0.4); }
+    .kind-component .kind-badge { color: #67e8f9; border-color: rgba(6, 182, 212, 0.4); }
+    .kind-module .kind-badge { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
+    .kind-data .kind-badge { color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
+    .kind-external .kind-badge { color: #fda4af; border-color: rgba(244, 63, 94, 0.4); }
+
+    .risk-dot {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+
+    .node-title {
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .node-id {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .node-summary {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      line-height: 1.35;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .node-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(38, 49, 71, 0.7);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+
+    /* Canvas floating controls */
+    .canvas-controls {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      display: flex;
+      gap: 6px;
+      background: rgba(18, 23, 34, 0.92);
+      padding: 6px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      backdrop-filter: blur(8px);
+      z-index: 10;
+    }
+
+    .empty-canvas {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 24px;
+    }
+
+    /* Right Drawer */
+    .drawer {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border);
+      background: #0e131d;
+    }
+    .tab-btn {
+      padding: 10px 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active {
+      color: var(--text);
+      border-bottom-color: var(--flow);
+      background: var(--bg-panel);
+    }
+
+    .drawer-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+    }
+
+    .section {
+      margin-bottom: 16px;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+
+    .chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: #101521;
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--flow); }
+    .chip.static { cursor: default; }
+    .chip.static:hover { border-color: var(--border); }
+
+    .signal-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .stat-box {
+      background: #101521;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+    }
+    .stat-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; }
+    .stat-val { font-size: 15px; font-weight: 700; margin-top: 2px; font-family: var(--mono); }
+
+    .file-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #101521;
+      margin-bottom: 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .file-row:hover { border-color: var(--component); }
+
+    pre.code-view {
+      background: #090c12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.45;
+      overflow: auto;
+      max-height: 280px;
+      white-space: pre;
+      color: #d5e0f2;
+    }
+
+    .risk-card {
+      border-left: 3px solid var(--warn);
+    }
+    .risk-card.sev-error { border-left-color: var(--error); }
+    .risk-card.sev-warn { border-left-color: var(--warn); }
+    .risk-card.sev-info { border-left-color: var(--info); }
+
+    .sev-tag {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .sev-error .sev-tag { background: rgba(239,68,68,0.16); color: #fca5a5; }
+    .sev-warn .sev-tag { background: rgba(245,158,11,0.16); color: #fcd34d; }
+    .sev-info .sev-tag { background: rgba(56,189,248,0.16); color: #7dd3fc; }
+
+    .agent-box textarea {
+      width: 100%;
+      min-height: 62px;
+      background: #0d1119;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 12px;
+      padding: 8px;
+      resize: vertical;
+      outline: none;
+      margin-bottom: 8px;
+    }
+    .agent-box textarea:focus { border-color: var(--flow); }
+
+    .cov-bar-wrap {
+      height: 8px;
+      background: #0d1119;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin: 6px 0;
+    }
+    .cov-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--module), var(--component));
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #1e293b;
+      border: 1px solid var(--flow);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s, transform 0.15s;
+      z-index: 50;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="toolbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Loom Graph</span>
+        <span class="proj-name" id="projectName">loading...</span>
+      </div>
+
+      <div class="sep"></div>
+
+      <input class="search-input" id="searchInput" type="search" placeholder="Search nodes, files, tags..." />
+
+      <div class="pill-group" id="kindFilters"></div>
+
+      <div class="sep"></div>
+
+      <div class="pill-group">
+        <button class="pill active" data-edge="calls">calls</button>
+        <button class="pill active" data-edge="depends_on">depends_on</button>
+        <button class="pill" data-edge="part_of">part_of</button>
+      </div>
+
+      <div class="spacer"></div>
+
+      <span class="cov-badge" id="coverageBadge">Coverage: -</span>
+      <button class="btn" id="autoRefreshBtn" title="Poll /api/graph every 3s">Auto: Off</button>
+      <button class="btn" id="refreshBtn">Refresh</button>
+    </header>
+
+    <div class="workspace">
+      <div class="canvas-wrap" id="canvasWrap">
+        <div class="stage" id="stage">
+          <svg class="edges-layer" id="edgesSvg" width="4000" height="4000">
+            <defs>
+              <marker id="arrow-calls" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#6366f1"></path>
+              </marker>
+              <marker id="arrow-depends" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"></path>
+              </marker>
+              <marker id="arrow-missing" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"></path>
+              </marker>
+            </defs>
+          </svg>
+          <div id="nodesLayer"></div>
+        </div>
+
+        <div class="empty-canvas" id="emptyCanvas" style="display:none;"></div>
+
+        <div class="canvas-controls">
+          <button class="btn" id="zoomOutBtn">-</button>
+          <button class="btn" id="zoomInBtn">+</button>
+          <button class="btn" id="fitBtn">Fit</button>
+          <button class="btn" id="layoutBtn">Auto-Layout</button>
+        </div>
+      </div>
+
+      <aside class="drawer">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="node">Node</button>
+          <button class="tab-btn" data-tab="risks" id="tabRisks">Risks (0)</button>
+          <button class="tab-btn" data-tab="reqs" id="tabReqs">Reqs (0)</button>
+        </div>
+        <div class="drawer-content" id="drawerContent"></div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Copied to clipboard</div>
+
+  <script>
+    const KINDS = [
+      { id: "flow", color: "#6366f1" },
+      { id: "component", color: "#06b6d4" },
+      { id: "module", color: "#10b981" },
+      { id: "data", color: "#f59e0b" },
+      { id: "external", color: "#f43f5e" },
+    ];
+    const STAGE_COL = { flow: 0, component: 1, module: 2, data: 3, external: 4 };
+    const CARD_W = 248;
+    const CARD_H = 126;
+
+    const state = {
+      snap: null,
+      positions: {},
+      selectedNodeId: null,
+      activeTab: "node",
+      search: "",
+      activeKinds: new Set(KINDS.map((k) => k.id)),
+      activeEdges: new Set(["calls", "depends_on"]),
+      riskSeverityFilter: "all",
+      pan: { x: 48, y: 48 },
+      zoom: 1,
+      autoRefresh: false,
+      autoTimer: null,
+      previewFile: null,
+      previewData: null,
+    };
+
+    const el = {
+      projectName: document.getElementById("projectName"),
+      searchInput: document.getElementById("searchInput"),
+      kindFilters: document.getElementById("kindFilters"),
+      coverageBadge: document.getElementById("coverageBadge"),
+      autoRefreshBtn: document.getElementById("autoRefreshBtn"),
+      refreshBtn: document.getElementById("refreshBtn"),
+      canvasWrap: document.getElementById("canvasWrap"),
+      stage: document.getElementById("stage"),
+      edgesSvg: document.getElementById("edgesSvg"),
+      nodesLayer: document.getElementById("nodesLayer"),
+      emptyCanvas: document.getElementById("emptyCanvas"),
+      drawerContent: document.getElementById("drawerContent"),
+      tabRisks: document.getElementById("tabRisks"),
+      tabReqs: document.getElementById("tabReqs"),
+      toast: document.getElementById("toast"),
+    };
+
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.add("show");
+      setTimeout(() => el.toast.classList.remove("show"), 1800);
+    }
+
+    async function copyText(text, label = "Prompt copied for agent") {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(label);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        showToast(label);
+      }
+    }
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function initKindPills() {
+      el.kindFilters.innerHTML = KINDS.map(
+        (k) => `<button class="pill active" data-kind="${k.id}">
+          <span class="swatch" style="background:${k.color}"></span>${k.id}
+        </button>`
+      ).join("");
+      el.kindFilters.querySelectorAll("[data-kind]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const kind = btn.dataset.kind;
+          if (state.activeKinds.has(kind)) {
+            state.activeKinds.delete(kind);
+            btn.classList.remove("active");
+          } else {
+            state.activeKinds.add(kind);
+            btn.classList.add("active");
+          }
+          renderCanvas();
+        });
+      });
+
+      document.querySelectorAll("[data-edge]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const et = btn.dataset.edge;
+          if (state.activeEdges.has(et)) {
+            state.activeEdges.delete(et);
+            btn.classList.remove("active");
+          } else {
+            state.activeEdges.add(et);
+            btn.classList.add("active");
+          }
+          renderEdges();
+        });
+      });
+    }
+
+    function computeAutoLayout(nodes, edges, force = false) {
+      const byCol = new Map();
+      const depthMemo = new Map();
+      const adj = new Map();
+      for (const n of nodes) adj.set(n.id, []);
+      for (const e of edges) {
+        if (e.type !== "part_of" && !e.missing && adj.has(e.from)) {
+          adj.get(e.from).push(e.to);
+        }
+      }
+
+      // Compute semantic column + topological nudge
+      for (const n of nodes) {
+        const base = STAGE_COL[n.kind] ?? 2;
+        if (!byCol.has(base)) byCol.set(base, []);
+        byCol.get(base).push(n);
+      }
+
+      const colKeys = [...byCol.keys()].sort((a, b) => a - b);
+      colKeys.forEach((col, colIdx) => {
+        const list = byCol.get(col).slice().sort((a, b) => a.id.localeCompare(b.id));
+        list.forEach((n, rowIdx) => {
+          if (!force && state.positions[n.id]) return;
+          state.positions[n.id] = {
+            x: colIdx * 330,
+            y: rowIdx * 165,
+          };
+        });
+      });
+      void depthMemo;
+    }
+
+    function applyTransform() {
+      el.stage.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
+    }
+
+    function nodeMatchesFilters(n) {
+      if (!state.activeKinds.has(n.kind)) return false;
+      if (!state.search) return true;
+      const q = state.search.toLowerCase();
+      const hay = [
+        n.id,
+        n.title,
+        n.summary,
+        n.kind,
+        ...(n.tags || []),
+        ...(n.resolvedFiles || []),
+        ...(n.signals?.routes || []),
+        ...(n.signals?.models || []),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    }
+
+    function renderCanvas() {
+      if (!state.snap) return;
+      const { nodes } = state.snap;
+
+      if (nodes.length === 0) {
+        el.nodesLayer.innerHTML = "";
+        el.edgesSvg.querySelectorAll("path.edge-path").forEach((p) => p.remove());
+        el.emptyCanvas.style.display = "flex";
+        el.emptyCanvas.innerHTML = `<div><h3>No nodes in <code>.loom/nodes/</code></h3><p>Add nodes with <code>loom add</code> or inspect Risks on the right.</p></div>`;
+        return;
+      }
+      el.emptyCanvas.style.display = "none";
+
+      el.nodesLayer.innerHTML = "";
+      for (const n of nodes) {
+        const visible = nodeMatchesFilters(n);
+        const pos = state.positions[n.id] || { x: 0, y: 0 };
+        const card = document.createElement("div");
+        card.className = `node-card kind-${n.kind}${state.selectedNodeId === n.id ? " selected" : ""}${visible ? "" : " dimmed"}`;
+        card.dataset.id = n.id;
+        card.style.left = `${pos.x}px`;
+        card.style.top = `${pos.y}px`;
+
+        const fileCount = (n.resolvedFiles || []).length;
+        const loc = n.signals?.lineCount || 0;
+        const reqCount = (n.requirements || []).length;
+        const title = n.title || n.id.split("/").pop();
+
+        card.innerHTML = `
+          <div class="node-accent"></div>
+          <div class="port port-in"></div>
+          <div class="port port-out"></div>
+          <div class="node-body">
+            <div class="node-head">
+              <span class="kind-badge">${esc(n.kind)}</span>
+              ${n.riskCount > 0 ? `<span class="risk-dot">${n.riskCount} risk${n.riskCount > 1 ? "s" : ""}</span>` : ""}
+            </div>
+            <div class="node-title">${esc(title)}</div>
+            <div class="node-id">${esc(n.id)}</div>
+            ${n.summary ? `<div class="node-summary">${esc(n.summary)}</div>` : ""}
+            <div class="node-meta">
+              <span>${fileCount}f</span>
+              <span>${loc}L</span>
+              <span>${reqCount} req</span>
+            </div>
+          </div>
+        `;
+
+        setupCardDrag(card, n.id);
+        el.nodesLayer.appendChild(card);
+      }
+
+      renderEdges();
+    }
+
+    function renderEdges() {
+      if (!state.snap) return;
+      el.edgesSvg.querySelectorAll("path.edge-path").forEach((p) => p.remove());
+
+      for (const e of state.snap.edges) {
+        if (!state.activeEdges.has(e.type)) continue;
+        const p1 = state.positions[e.from];
+        const p2 = state.positions[e.to];
+        if (!p1 || !p2) continue;
+
+        const x1 = p1.x + CARD_W;
+        const y1 = p1.y + CARD_H / 2;
+        const x2 = p2.x;
+        const y2 = p2.y + CARD_H / 2;
+        const dx = Math.max(56, Math.abs(x2 - x1) * 0.45);
+        const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        const isConnected =
+          state.selectedNodeId &&
+          (e.from === state.selectedNodeId || e.to === state.selectedNodeId);
+        const dimmed = state.selectedNodeId && !isConnected;
+        path.setAttribute("d", d);
+        path.setAttribute(
+          "class",
+          `edge-path ${e.type}${e.missing ? " missing" : ""}${isConnected ? " highlight" : ""}${dimmed ? " dimmed" : ""}`
+        );
+        if (e.missing) {
+          path.setAttribute("marker-end", "url(#arrow-missing)");
+        } else if (e.type === "calls") {
+          path.setAttribute("marker-end", "url(#arrow-calls)");
+        } else if (e.type === "depends_on") {
+          path.setAttribute("marker-end", "url(#arrow-depends)");
+        }
+        el.edgesSvg.appendChild(path);
+      }
+    }
+
+    let activeCardDrag = null;
+
+    function setupCardDrag(card, nodeId) {
+      card.addEventListener("mousedown", (ev) => {
+        if (ev.button !== 0) return;
+        ev.stopPropagation();
+        activeCardDrag = {
+          nodeId,
+          card,
+          moved: false,
+          startClient: { x: ev.clientX, y: ev.clientY },
+          startPos: { ...(state.positions[nodeId] || { x: 0, y: 0 }) },
+        };
+      });
+    }
+
+    window.addEventListener("mousemove", (ev) => {
+      if (!activeCardDrag) return;
+      const dx = (ev.clientX - activeCardDrag.startClient.x) / state.zoom;
+      const dy = (ev.clientY - activeCardDrag.startClient.y) / state.zoom;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) activeCardDrag.moved = true;
+      const next = { x: activeCardDrag.startPos.x + dx, y: activeCardDrag.startPos.y + dy };
+      state.positions[activeCardDrag.nodeId] = next;
+      activeCardDrag.card.style.left = `${next.x}px`;
+      activeCardDrag.card.style.top = `${next.y}px`;
+      renderEdges();
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!activeCardDrag) return;
+      const { moved, nodeId } = activeCardDrag;
+      activeCardDrag = null;
+      if (!moved) {
+        selectNode(nodeId);
+      }
+    });
+
+    function selectNode(nodeId, center = false) {
+      state.selectedNodeId = nodeId;
+      state.activeTab = "node";
+      state.previewFile = null;
+      state.previewData = null;
+      syncTabButtons();
+      renderCanvas();
+      renderDrawer();
+
+      if (center && state.positions[nodeId]) {
+        const rect = el.canvasWrap.getBoundingClientRect();
+        const pos = state.positions[nodeId];
+        state.pan.x = rect.width / 2 - (pos.x + CARD_W / 2) * state.zoom;
+        state.pan.y = rect.height / 2 - (pos.y + CARD_H / 2) * state.zoom;
+        applyTransform();
+      }
+    }
+
+    function fitCanvas() {
+      if (!state.snap || state.snap.nodes.length === 0) return;
+      const rect = el.canvasWrap.getBoundingClientRect();
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const n of state.snap.nodes) {
+        const p = state.positions[n.id];
+        if (!p) continue;
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x + CARD_W);
+        maxY = Math.max(maxY, p.y + CARD_H);
+      }
+      if (!isFinite(minX)) return;
+      const pad = 60;
+      const w = Math.max(1, maxX - minX);
+      const h = Math.max(1, maxY - minY);
+      state.zoom = Math.min(1.15, Math.max(0.35, Math.min((rect.width - pad * 2) / w, (rect.height - pad * 2) / h)));
+      state.pan.x = (rect.width - w * state.zoom) / 2 - minX * state.zoom;
+      state.pan.y = (rect.height - h * state.zoom) / 2 - minY * state.zoom;
+      applyTransform();
+    }
+
+    function syncTabButtons() {
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === state.activeTab);
+      });
+    }
+
+    function renderDrawer() {
+      if (!state.snap) return;
+      if (state.activeTab === "node") renderNodeTab();
+      else if (state.activeTab === "risks") renderRisksTab();
+      else renderReqsTab();
+    }
+
+    function renderNodeTab() {
+      const n = state.snap.nodes.find((x) => x.id === state.selectedNodeId);
+      if (!n) {
+        el.drawerContent.innerHTML = `<div class="card">
+          <strong>Select a node on the canvas</strong>
+          <p style="color:var(--text-muted);margin:6px 0 0;">Inspect extracted code data (routes, models, externals), linked requirements, live file previews, and send surgical fix prompts to your coding agent.</p>
+        </div>`;
+        return;
+      }
+
+      const nodeRisks = state.snap.risks.filter((r) => r.nodeId === n.id);
+      const reqMap = new Map(state.snap.requirements.map((r) => [r.id, r]));
+
+      const connChip = (id, label) =>
+        `<button class="chip" data-jump="${esc(id)}">${esc(label)}: ${esc(id)}</button>`;
+
+      const incomingHtml = [
+        ...(n.callers || []).map((id) => connChip(id, "caller")),
+        ...(n.dependents || []).map((id) => connChip(id, "dependent")),
+        ...(n.partOf ? [connChip(n.partOf, "part_of")] : []),
+      ].join("");
+
+      const outgoingHtml = [
+        ...(n.calls || []).map((id) => connChip(id, "calls")),
+        ...(n.dependsOn || []).map((id) => connChip(id, "depends_on")),
+        ...(n.children || []).map((id) => connChip(id, "child")),
+      ].join("");
+
+      el.drawerContent.innerHTML = `
+        <div class="section">
+          <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="kind-badge kind-${esc(n.kind)}">${esc(n.kind)}</span>
+              <span style="font-family:var(--mono);font-size:10.5px;color:var(--text-dim);">${esc(n.path)}</span>
+            </div>
+            <h3 style="margin:8px 0 2px;font-size:16px;">${esc(n.title || n.id)}</h3>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--text-dim);">${esc(n.id)}</div>
+            ${n.summary ? `<p style="margin:8px 0 0;color:var(--text-muted);line-height:1.45;">${esc(n.summary)}</p>` : ""}
+            ${n.body ? `<pre class="code-view" style="margin-top:8px;max-height:130px;white-space:pre-wrap;">${esc(n.body)}</pre>` : ""}
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Extracted Code Data</div>
+          <div class="signal-grid">
+            <div class="stat-box"><div class="stat-label">Files</div><div class="stat-val">${(n.resolvedFiles || []).length}</div></div>
+            <div class="stat-box"><div class="stat-label">Lines</div><div class="stat-val">${n.signals?.lineCount || 0}</div></div>
+          </div>
+          ${renderSignalGroup("Routes / Commands", n.signals?.routes)}
+          ${renderSignalGroup("Models / Types / Tables", n.signals?.models)}
+          ${renderSignalGroup("External Signals", n.signals?.Externals || n.signals?.externals)}
+        </div>
+
+        <div class="section">
+          <div class="section-title">Connections</div>
+          <div class="card">
+            <div style="font-size:11px;color:var(--text-dim);margin-bottom:4px;">Incoming</div>
+            <div class="chip-list">${incomingHtml || '<span style="color:var(--text-dim)">None</span>'}</div>
+            <div style="font-size:11px;color:var(--text-dim);margin:8px 0 4px;">Outgoing</div>
+            <div class="chip-list">${outgoingHtml || '<span style="color:var(--text-dim)">None</span>'}</div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Linked Requirements (${(n.requirements || []).length})</div>
+          ${(n.requirements || []).length === 0
+            ? '<div class="card" style="color:var(--text-muted)">No requirements linked.</div>'
+            : n.requirements
+                .map((rid) => {
+                  const r = reqMap.get(rid);
+                  return `<div class="card">
+                    <div style="font-family:var(--mono);font-size:11px;color:#a5b4fc;font-weight:700;">${esc(rid)}</div>
+                    <div style="margin-top:4px;color:var(--text-muted);">${esc(r ? r.description : "Missing requirement")}</div>
+                  </div>`;
+                })
+                .join("")}
+        </div>
+
+        <div class="section">
+          <div class="section-title">Files & Live Code Preview</div>
+          ${(n.resolvedFiles || []).length === 0
+            ? '<div class="card" style="color:var(--text-muted)">No matching files on disk.</div>'
+            : n.resolvedFiles
+                .map((f) => `<div class="file-row" data-file="${esc(f)}"><span>${esc(f)}</span><span>View</span></div>`)
+                .join("")}
+          ${state.previewData ? `
+            <div style="margin-top:8px;">
+              <div style="font-family:var(--mono);font-size:11px;color:var(--component);margin-bottom:4px;">${esc(state.previewData.path)} (${state.previewData.lines} lines${state.previewData.truncated ? ", truncated" : ""})</div>
+              <pre class="code-view">${esc(state.previewData.content)}</pre>
+            </div>` : ""}
+        </div>
+
+        <div class="section">
+          <div class="section-title">Send to Agent</div>
+          ${nodeRisks
+            .map((r) => `<div class="card risk-card sev-${esc(r.severity)}">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <span class="sev-tag">${esc(r.severity)}</span>
+                <button class="btn" data-copy-prompt="${esc(r.agentPrompt)}">Copy Fix Prompt</button>
+              </div>
+              <div style="font-size:12px;">${esc(r.detail)}</div>
+            </div>`)
+            .join("")}
+          <div class="card agent-box">
+            <textarea id="agentInstruction" placeholder="Ask agent to change this node (e.g. add rate limiting, require auth)..."></textarea>
+            <button class="btn btn-primary" id="copyCustomPromptBtn" style="width:100%;">Copy Surgical Agent Prompt</button>
+          </div>
+        </div>
+      `;
+
+      el.drawerContent.querySelectorAll("[data-jump]").forEach((btn) => {
+        btn.addEventListener("click", () => selectNode(btn.dataset.jump, true));
+      });
+      el.drawerContent.querySelectorAll("[data-file]").forEach((row) => {
+        row.addEventListener("click", () => loadFilePreview(row.dataset.file));
+      });
+      el.drawerContent.querySelectorAll("[data-copy-prompt]").forEach((btn) => {
+        btn.addEventListener("click", () => copyText(btn.dataset.copyPrompt));
+      });
+      const customBtn = document.getElementById("copyCustomPromptBtn");
+      if (customBtn) {
+        customBtn.addEventListener("click", () => {
+          const instr = document.getElementById("agentInstruction").value.trim() || "Review and improve this node.";
+          const prompt = [
+            `Inspect Loom node \`${n.id}\` (\`${n.kind}\`):`,
+            `- Run \`loom show ${n.id}\``,
+            `- Files: ${(n.resolvedFiles || []).join(", ") || "(none)"}`,
+            `- Requirements: ${(n.requirements || []).join(", ") || "(none)"}`,
+            `- Task: ${instr}`,
+            `After editing, update .loom if structure changed and run \`loom check\`.`,
+          ].join("\n");
+          copyText(prompt);
+        });
+      }
+    }
+
+    function renderSignalGroup(title, items) {
+      if (!items || items.length === 0) return "";
+      return `<div class="card">
+        <div style="font-size:11px;color:var(--text-dim);margin-bottom:5px;">${esc(title)}</div>
+        <div class="chip-list">${items.map((x) => `<span class="chip static">${esc(x)}</span>`).join("")}</div>
+      </div>`;
+    }
+
+    async function loadFilePreview(relPath) {
+      try {
+        const res = await fetch(`/api/file?path=${encodeURIComponent(relPath)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || "Failed to load file");
+          return;
+        }
+        state.previewFile = relPath;
+        state.previewData = data;
+        renderNodeTab();
+      } catch (err) {
+        showToast("Error loading file preview");
+      }
+    }
+
+    function renderRisksTab() {
+      const { summary, risks, uncovered } = state.snap;
+      const pct = summary.totalFiles > 0 ? Math.round((summary.coveredFiles / summary.totalFiles) * 100) : 100;
+      const filtered = risks.filter((r) => state.riskSeverityFilter === "all" || r.severity === state.riskSeverityFilter);
+
+      el.drawerContent.innerHTML = `
+        <div class="section">
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;">
+              <span>File Coverage</span>
+              <span>${summary.coveredFiles} / ${summary.totalFiles} (${pct}%)</span>
+            </div>
+            <div class="cov-bar-wrap"><div class="cov-bar-fill" style="width:${pct}%"></div></div>
+            ${(uncovered.uncovered || []).length > 0 ? `
+              <details style="margin-top:6px;">
+                <summary style="cursor:pointer;color:var(--text-muted);font-size:11px;">${uncovered.uncovered.length} uncovered file(s)</summary>
+                <div style="margin-top:6px;font-family:var(--mono);font-size:10.5px;color:var(--text-dim);max-height:120px;overflow:auto;">
+                  ${uncovered.uncovered.map((f) => `<div>${esc(f)}</div>`).join("")}
+                </div>
+              </details>` : '<div style="font-size:11px;color:var(--module);">All project files covered by Loom nodes.</div>'}
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="pill-group" style="margin-bottom:10px;">
+            ${["all", "error", "warn", "info"]
+              .map((s) => `<button class="pill${state.riskSeverityFilter === s ? " active" : ""}" data-sev="${s}">${s}</button>`)
+              .join("")}
+          </div>
+          ${filtered.length === 0
+            ? '<div class="card" style="color:var(--module)">No risks in this filter.</div>'
+            : filtered
+                .map((r) => `<div class="card risk-card sev-${esc(r.severity)}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+                    <span class="sev-tag">${esc(r.severity)} · ${esc(r.category)}</span>
+                    <div style="display:flex;gap:4px;">
+                      ${r.nodeId ? `<button class="btn" data-focus-node="${esc(r.nodeId)}">Focus</button>` : ""}
+                      <button class="btn" data-copy-risk="${esc(r.agentPrompt)}">Copy Fix Prompt</button>
+                    </div>
+                  </div>
+                  <div style="font-weight:600;margin-bottom:3px;">${esc(r.title)}</div>
+                  <div style="color:var(--text-muted);font-size:11.5px;">${esc(r.detail)}</div>
+                </div>`)
+                .join("")}
+        </div>
+      `;
+
+      el.drawerContent.querySelectorAll("[data-sev]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.riskSeverityFilter = btn.dataset.sev;
+          renderRisksTab();
+        });
+      });
+      el.drawerContent.querySelectorAll("[data-focus-node]").forEach((btn) => {
+        btn.addEventListener("click", () => selectNode(btn.dataset.focusNode, true));
+      });
+      el.drawerContent.querySelectorAll("[data-copy-risk]").forEach((btn) => {
+        btn.addEventListener("click", () => copyText(btn.dataset.copyRisk));
+      });
+    }
+
+    function renderReqsTab() {
+      const reqs = state.snap.requirements;
+      if (reqs.length === 0) {
+        el.drawerContent.innerHTML = `<div class="card" style="color:var(--text-muted)">No requirements in <code>.loom/requirements/</code>. Create one with <code>loom req new</code>.</div>`;
+        return;
+      }
+
+      el.drawerContent.innerHTML = reqs
+        .map(
+          (r) => `<div class="card">
+            <div style="font-family:var(--mono);font-weight:700;color:#a5b4fc;">${esc(r.id)}</div>
+            <div style="margin-top:4px;color:var(--text);">${esc(r.description)}</div>
+            ${r.body ? `<div style="margin-top:6px;color:var(--text-muted);font-size:11.5px;white-space:pre-wrap;">${esc(r.body)}</div>` : ""}
+            <div class="chip-list" style="margin-top:8px;">
+              ${(r.nodes || []).length === 0
+                ? '<span style="font-size:11px;color:var(--text-dim);">Not linked to any node</span>'
+                : r.nodes.map((nid) => `<button class="chip" data-req-node="${esc(nid)}">${esc(nid)}</button>`).join("")}
+            </div>
+          </div>`
+        )
+        .join("");
+
+      el.drawerContent.querySelectorAll("[data-req-node]").forEach((btn) => {
+        btn.addEventListener("click", () => selectNode(btn.dataset.reqNode, true));
+      });
+    }
+
+    async function loadGraph(firstLoad = false) {
+      const res = await fetch("/api/graph");
+      const snap = await res.json();
+      state.snap = snap;
+
+      el.projectName.textContent = snap.projectName;
+      el.coverageBadge.textContent = `Coverage: ${snap.summary.coveredFiles}/${snap.summary.totalFiles}`;
+      el.tabRisks.textContent = `Risks (${snap.summary.riskCount})`;
+      el.tabReqs.textContent = `Reqs (${snap.summary.requirementCount})`;
+
+      computeAutoLayout(snap.nodes, snap.edges, false);
+      if (firstLoad) {
+        fitCanvas();
+      }
+      renderCanvas();
+      renderDrawer();
+    }
+
+    // Pan & Zoom handlers
+    let panning = false;
+    let panStart = { x: 0, y: 0 };
+    el.canvasWrap.addEventListener("mousedown", (ev) => {
+      if (ev.button !== 0) return;
+      panning = true;
+      el.canvasWrap.classList.add("panning");
+      panStart = { x: ev.clientX - state.pan.x, y: ev.clientY - state.pan.y };
+    });
+    window.addEventListener("mousemove", (ev) => {
+      if (!panning) return;
+      state.pan.x = ev.clientX - panStart.x;
+      state.pan.y = ev.clientY - panStart.y;
+      applyTransform();
+    });
+    window.addEventListener("mouseup", () => {
+      panning = false;
+      el.canvasWrap.classList.remove("panning");
+    });
+
+    el.canvasWrap.addEventListener(
+      "wheel",
+      (ev) => {
+        ev.preventDefault();
+        const rect = el.canvasWrap.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        const my = ev.clientY - rect.top;
+        const factor = ev.deltaY < 0 ? 1.09 : 0.91;
+        const nextZoom = Math.min(2.0, Math.max(0.25, state.zoom * factor));
+        state.pan.x = mx - ((mx - state.pan.x) * nextZoom) / state.zoom;
+        state.pan.y = my - ((my - state.pan.y) * nextZoom) / state.zoom;
+        state.zoom = nextZoom;
+        applyTransform();
+      },
+      { passive: false }
+    );
+
+    document.getElementById("zoomInBtn").addEventListener("click", () => {
+      state.zoom = Math.min(2.0, state.zoom * 1.15);
+      applyTransform();
+    });
+    document.getElementById("zoomOutBtn").addEventListener("click", () => {
+      state.zoom = Math.max(0.25, state.zoom * 0.85);
+      applyTransform();
+    });
+    document.getElementById("fitBtn").addEventListener("click", fitCanvas);
+    document.getElementById("layoutBtn").addEventListener("click", () => {
+      if (!state.snap) return;
+      computeAutoLayout(state.snap.nodes, state.snap.edges, true);
+      fitCanvas();
+      renderCanvas();
+    });
+
+    el.searchInput.addEventListener("input", () => {
+      state.search = el.searchInput.value.trim();
+      renderCanvas();
+    });
+    el.refreshBtn.addEventListener("click", () => loadGraph(false));
+    el.autoRefreshBtn.addEventListener("click", () => {
+      state.autoRefresh = !state.autoRefresh;
+      el.autoRefreshBtn.classList.toggle("active", state.autoRefresh);
+      el.autoRefreshBtn.textContent = state.autoRefresh ? "Auto: 3s" : "Auto: Off";
+      if (state.autoRefresh) {
+        state.autoTimer = setInterval(() => loadGraph(false), 3000);
+      } else {
+        clearInterval(state.autoTimer);
+      }
+    });
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.activeTab = btn.dataset.tab;
+        syncTabButtons();
+        renderDrawer();
+      });
+    });
+
+    initKindPills();
+    loadGraph(true);
+  </script>
+</body>
+</html>
