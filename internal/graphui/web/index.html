@@ -514,7 +514,7 @@
     }
     .tabs {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       border-bottom: 1px solid var(--border);
       background: #0e131d;
     }
@@ -623,6 +623,43 @@
     .risk-card.sev-warn { border-left-color: var(--warn); }
     .risk-card.sev-info { border-left-color: var(--info); }
 
+    .test-badge {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-family: var(--mono);
+    }
+    .test-pass { background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4); }
+    .test-fail { background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); }
+    .test-blocked { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.45); }
+    .test-untested { background: rgba(100,116,139,0.2); color: #cbd5e1; border: 1px solid rgba(100,116,139,0.4); }
+
+    .node-card.path-pass { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16,185,129,0.35), 0 10px 26px rgba(0,0,0,0.5); }
+    .node-card.path-fail { border-color: #ef4444; box-shadow: 0 0 0 2px rgba(239,68,68,0.35), 0 10px 26px rgba(0,0,0,0.5); }
+    .node-card.path-blocked { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,0.35), 0 10px 26px rgba(0,0,0,0.5); }
+    .node-card.path-untested { border-color: #94a3b8; box-shadow: 0 0 0 2px rgba(148,163,184,0.3), 0 10px 26px rgba(0,0,0,0.5); }
+
+    .edge-path.path-pass { stroke: #10b981 !important; stroke-width: 3.4 !important; opacity: 1 !important; }
+    .edge-path.path-fail { stroke: #ef4444 !important; stroke-width: 3.4 !important; opacity: 1 !important; }
+    .edge-path.path-blocked { stroke: #f59e0b !important; stroke-width: 3.4 !important; opacity: 1 !important; }
+    .edge-path.path-untested { stroke: #94a3b8 !important; stroke-width: 3.2 !important; opacity: 1 !important; }
+
+    .test-output-box {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #090c12;
+      border: 1px solid rgba(239,68,68,0.35);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: #fecaca;
+      white-space: pre-wrap;
+      max-height: 110px;
+      overflow: auto;
+    }
+
     .sev-tag {
       font-size: 10px;
       font-weight: 700;
@@ -709,6 +746,7 @@
       <div class="spacer"></div>
 
       <span class="cov-badge" id="coverageBadge">Coverage: -</span>
+      <button class="btn btn-primary" id="runTestsBtn" title="Run deterministic flow tests">Run Tests</button>
       <button class="btn" id="autoRefreshBtn" title="Poll /api/graph every 3s">Auto: Off</button>
       <button class="btn" id="refreshBtn">Refresh</button>
     </header>
@@ -772,6 +810,7 @@
       <aside class="drawer">
         <div class="tabs">
           <button class="tab-btn active" data-tab="inspector" id="tabInspector">Inspector</button>
+          <button class="tab-btn" data-tab="tests" id="tabTests">Tests (0/0)</button>
           <button class="tab-btn" data-tab="risks" id="tabRisks">Risks (0)</button>
           <button class="tab-btn" data-tab="reqs" id="tabReqs">Reqs (0)</button>
         </div>
@@ -805,6 +844,8 @@
       activeKinds: new Set(KINDS.map((k) => k.id)),
       activeEdges: new Set(["calls", "depends_on"]),
       riskSeverityFilter: "all",
+      highlightedPath: null, // { flowId, pathId, steps, status }
+      runningTests: false,
       pan: { x: 48, y: 56 },
       zoom: 1,
       autoRefresh: false,
@@ -818,6 +859,7 @@
       overviewSep: document.getElementById("overviewSep"),
       edgeFilters: document.getElementById("edgeFilters"),
       coverageBadge: document.getElementById("coverageBadge"),
+      runTestsBtn: document.getElementById("runTestsBtn"),
       autoRefreshBtn: document.getElementById("autoRefreshBtn"),
       refreshBtn: document.getElementById("refreshBtn"),
       overviewNavBtn: document.getElementById("overviewNavBtn"),
@@ -833,6 +875,7 @@
       emptyCanvas: document.getElementById("emptyCanvas"),
       drawerContent: document.getElementById("drawerContent"),
       tabInspector: document.getElementById("tabInspector"),
+      tabTests: document.getElementById("tabTests"),
       tabRisks: document.getElementById("tabRisks"),
       tabReqs: document.getElementById("tabReqs"),
       toast: document.getElementById("toast"),
@@ -950,6 +993,14 @@
       el.flowsSidebar.innerHTML = flows
         .map((f) => {
           const isActive = state.viewMode === "flow" && state.activeFlowId === f.id;
+          const ts = f.testSummary || {};
+          const testBadge = ts.totalPaths > 0
+            ? (ts.failedPaths > 0
+                ? `<span class="test-badge test-fail">${ts.failedPaths} fail</span>`
+                : ts.blockedPaths > 0
+                  ? `<span class="test-badge test-blocked">${ts.blockedPaths} blk</span>`
+                  : `<span class="test-badge ${ts.passedPaths === ts.totalPaths ? "test-pass" : "test-untested"}">${ts.passedPaths}/${ts.totalPaths}</span>`)
+            : "";
           return `<button class="nav-item${isActive ? " active" : ""}" data-flow-id="${esc(f.id)}">
             <div class="nav-title-row">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.title || f.id)}</span>
@@ -957,7 +1008,7 @@
             </div>
             <div class="nav-sub">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.trigger || f.id)}</span>
-              <span>${f.language ? `${esc(f.language)} · ` : ""}${(f.steps || []).length}s${f.riskCount > 0 ? ` · ${f.riskCount}r` : ""}</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;">${testBadge}<span>${(f.steps || []).length}s</span></span>
             </div>
           </button>`;
         })
@@ -1106,15 +1157,21 @@
     function renderFlowCanvas(fl) {
       const steps = fl.steps || [];
       const posMap = currentPositions();
+      const hp = state.highlightedPath && state.highlightedPath.flowId === fl.id ? state.highlightedPath : null;
+      const hpSet = hp ? new Set(hp.steps || []) : null;
+
       el.nodesLayer.innerHTML = "";
       el.emptyCanvas.style.display = steps.length === 0 ? "flex" : "none";
 
       for (const s of steps) {
-        const visible = itemMatchesSearch([s.id, s.kind, s.label, s.summary, s.file, s.node, ...(s.inputs || []), ...(s.outputs || [])]);
+        const searchVis = itemMatchesSearch([s.id, s.kind, s.label, s.summary, s.file, s.node, ...(s.inputs || []), ...(s.outputs || [])]);
+        const pathVis = !hpSet || hpSet.has(s.id);
+        const visible = searchVis && pathVis;
         const pos = posMap[s.id] || { x: 0, y: 0 };
         const hasErrRisk = (s.risks || []).some((r) => r.severity === "error");
+        const pathCls = hpSet && hpSet.has(s.id) ? ` path-${hp.status}` : "";
         const card = document.createElement("div");
-        card.className = `node-card step-${s.kind}${state.selectedId === s.id ? " selected" : ""}${visible ? "" : " dimmed"}`;
+        card.className = `node-card step-${s.kind}${state.selectedId === s.id ? " selected" : ""}${pathCls}${visible ? "" : " dimmed"}`;
         card.style.left = `${pos.x}px`;
         card.style.top = `${pos.y}px`;
 
@@ -1203,6 +1260,13 @@
       if (state.viewMode === "flow") {
         const fl = activeFlow();
         if (!fl) return;
+        const hp = state.highlightedPath && state.highlightedPath.flowId === fl.id ? state.highlightedPath : null;
+        const hpEdgeSet = new Set();
+        if (hp && hp.steps) {
+          for (let i = 0; i < hp.steps.length - 1; i++) {
+            hpEdgeSet.add(`${hp.steps[i]}->${hp.steps[i + 1]}`);
+          }
+        }
         for (const s of fl.steps || []) {
           const p1 = posMap[s.id];
           if (!p1) continue;
@@ -1218,12 +1282,14 @@
             const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 
             const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            const isOnHp = hp ? hpEdgeSet.has(`${s.id}->${nxt.to}`) : false;
             const isConn = state.selectedId && (s.id === state.selectedId || nxt.to === state.selectedId);
-            const dimmed = state.selectedId && !isConn;
+            const dimmed = hp ? !isOnHp : (state.selectedId && !isConn);
+            const hpCls = isOnHp ? ` path-${hp.status}` : "";
             path.setAttribute("d", d);
             path.setAttribute(
               "class",
-              `edge-path branch-${branch}${isConn ? " highlight" : ""}${dimmed ? " dimmed" : ""}`
+              `edge-path branch-${branch}${hpCls}${isConn ? " highlight" : ""}${dimmed ? " dimmed" : ""}`
             );
             path.setAttribute(
               "marker-end",
@@ -1310,6 +1376,7 @@
 
     function selectItem(itemId, center = false) {
       state.selectedId = itemId;
+      state.highlightedPath = null;
       state.activeTab = "inspector";
       syncTabButtons();
       renderCanvas();
@@ -1331,6 +1398,7 @@
       state.viewMode = "flow";
       state.activeFlowId = flowId;
       state.selectedId = stepId;
+      state.highlightedPath = null;
       const fl = activeFlow();
       if (fl) computeFlowLayout(fl, false);
       renderSidebar();
@@ -1346,6 +1414,7 @@
     function switchToOverview(nodeId = null) {
       state.viewMode = "overview";
       state.selectedId = nodeId;
+      state.highlightedPath = null;
       if (state.snap) computeOverviewLayout(state.snap.nodes || [], false);
       renderSidebar();
       renderCanvas();
@@ -1396,6 +1465,8 @@
       if (state.activeTab === "inspector") {
         if (state.viewMode === "flow") renderStepInspector();
         else renderNodeInspector();
+      } else if (state.activeTab === "tests") {
+        renderTestsTab();
       } else if (state.activeTab === "risks") {
         renderRisksTab();
       } else {
@@ -1636,6 +1707,176 @@
       </div>`;
     }
 
+    function renderTestsTab() {
+      const fl = activeFlow();
+      const targetFlows = fl ? [fl] : (state.snap.flows || []);
+      if (targetFlows.length === 0) {
+        el.drawerContent.innerHTML = `<div class="card" style="color:var(--text-muted)">No flows mapped yet. Run <code>loom graph init</code> with your agent to generate flows and tests.</div>`;
+        return;
+      }
+
+      const summary = fl ? fl.testSummary : state.snap.summary;
+      const runLabel = fl ? `Run Tests (${fl.id})` : "Run All Flow Tests";
+      const actionPrompts = [];
+
+      const sectionsHtml = targetFlows
+        .map((flow) => {
+          const paths = flow.paths || [];
+          const testsById = new Map((flow.tests || []).map((t) => [t.id, t]));
+          const recs = flow.testRecords || {};
+
+          return `
+            <div class="section">
+              <div class="section-title">
+                <span>${esc(flow.title || flow.id)}</span>
+                <span>${flow.testSummary?.passedPaths || 0}/${flow.testSummary?.totalPaths || 0}</span>
+              </div>
+              ${paths.length === 0
+                ? '<div class="card" style="color:var(--text-muted)">No paths enumerated.</div>'
+                : paths
+                    .map((p) => {
+                      const isActive =
+                        state.highlightedPath &&
+                        state.highlightedPath.flowId === flow.id &&
+                        state.highlightedPath.pathId === p.id;
+                      const testCards = (p.testIds || [])
+                        .map((tid) => {
+                          const t = testsById.get(tid);
+                          const rec = recs[tid];
+                          if (!t) return "";
+                          const st = rec?.status || "untested";
+                          let extra = "";
+                          if (st === "blocked" && rec?.blockedReasons?.length) {
+                            const pidx = actionPrompts.push(
+                              `Test \`${t.id}\` (${t.name}) in flow \`${flow.id}\` is blocked (${rec.blockedReasons.join(", ")}). Add the missing key to unversioned \`.env.test.local\` or mock that external step in ${t.file}.`
+                            ) - 1;
+                            extra = `<div style="margin-top:5px;color:#fcd34d;font-size:11px;">${esc(rec.blockedReasons.join(" · "))}</div>
+                              <button class="btn" style="margin-top:6px;" data-test-prompt="${pidx}">Copy Unblock Prompt</button>`;
+                          } else if (st === "fail") {
+                            const pidx = actionPrompts.push(
+                              `Fix failing test \`${t.id}\` (${t.name}, file: ${t.file}) in flow \`${flow.id}\`:\n${rec?.output || "(no output)"}\nThen run \`loom graph test ${flow.id}\`.`
+                            ) - 1;
+                            extra = `${rec?.output ? `<div class="test-output-box">${esc(rec.output)}</div>` : ""}
+                              <button class="btn" style="margin-top:6px;" data-test-prompt="${pidx}">Copy Fix Prompt</button>`;
+                          }
+                          return `<div style="margin-top:7px;padding-top:7px;border-top:1px solid var(--border);">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                              <span style="font-weight:600;font-size:11.5px;">${esc(t.name)}</span>
+                              <span class="kind-badge">${esc(t.kind)}</span>
+                            </div>
+                            <div style="font-family:var(--mono);font-size:10.5px;color:var(--text-dim);margin-top:2px;">${esc(t.file || t.command)}</div>
+                            ${extra}
+                          </div>`;
+                        })
+                        .join("");
+
+                      let genBtn = "";
+                      if (p.status === "untested") {
+                        const pidx = actionPrompts.push(p.agentPrompt) - 1;
+                        genBtn = `<button class="btn" style="margin-top:7px;" data-test-prompt="${pidx}">Copy Generate Test Prompt</button>`;
+                      }
+
+                      return `<div class="card" style="${isActive ? "border-color:var(--flow);" : ""}">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                          <span class="test-badge test-${esc(p.status)}">${esc(p.status)} · ${esc(p.outcome)}</span>
+                          <button class="btn" data-hl-flow="${esc(flow.id)}" data-hl-path="${esc(p.id)}">${isActive ? "Clear" : "Highlight"}</button>
+                        </div>
+                        <div style="margin-top:6px;font-size:12px;font-weight:600;line-height:1.35;">${esc((p.labels || []).join(" → "))}</div>
+                        ${testCards}
+                        ${genBtn}
+                      </div>`;
+                    })
+                    .join("")}
+            </div>
+          `;
+        })
+        .join("");
+
+      el.drawerContent.innerHTML = `
+        <div class="section">
+          <div class="card">
+            <div class="signal-grid">
+              <div class="stat-box"><div class="stat-label">Passed</div><div class="stat-val" style="color:var(--fresh)">${summary.passedPaths || 0}</div></div>
+              <div class="stat-box"><div class="stat-label">Failed</div><div class="stat-val" style="color:var(--error)">${summary.failedPaths || 0}</div></div>
+              <div class="stat-box"><div class="stat-label">Blocked</div><div class="stat-val" style="color:var(--warn)">${summary.blockedPaths || 0}</div></div>
+              <div class="stat-box"><div class="stat-label">Untested</div><div class="stat-val" style="color:var(--text-muted)">${summary.untestedPaths || 0}</div></div>
+            </div>
+            <button class="btn btn-primary" id="drawerRunTestsBtn" style="width:100%;" ${state.runningTests ? "disabled" : ""}>
+              ${state.runningTests ? "Running tests..." : esc(runLabel)}
+            </button>
+          </div>
+        </div>
+        ${sectionsHtml}
+      `;
+
+      document.getElementById("drawerRunTestsBtn").addEventListener("click", runTestsFromUI);
+      el.drawerContent.querySelectorAll("[data-test-prompt]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const prompt = actionPrompts[Number(btn.dataset.testPrompt)];
+          if (prompt) copyText(prompt);
+        });
+      });
+      el.drawerContent.querySelectorAll("[data-hl-path]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const fid = btn.dataset.hlFlow;
+          const pid = btn.dataset.hlPath;
+          if (
+            state.highlightedPath &&
+            state.highlightedPath.flowId === fid &&
+            state.highlightedPath.pathId === pid
+          ) {
+            state.highlightedPath = null;
+            renderCanvas();
+            renderTestsTab();
+            return;
+          }
+          const flow = (state.snap.flows || []).find((x) => x.id === fid);
+          const path = flow?.paths?.find((x) => x.id === pid);
+          if (!flow || !path) return;
+          state.viewMode = "flow";
+          state.activeFlowId = fid;
+          state.selectedId = null;
+          state.highlightedPath = { flowId: fid, pathId: pid, steps: path.steps, status: path.status };
+          computeFlowLayout(flow, false);
+          renderSidebar();
+          renderCanvas();
+          fitCanvas();
+          renderTestsTab();
+        });
+      });
+    }
+
+    async function runTestsFromUI() {
+      if (state.runningTests) return;
+      state.runningTests = true;
+      el.runTestsBtn.textContent = "Running...";
+      el.runTestsBtn.disabled = true;
+      if (state.activeTab === "tests") renderTestsTab();
+
+      try {
+        const body = state.viewMode === "flow" && state.activeFlowId ? { flowId: state.activeFlowId } : {};
+        const res = await fetch("/api/tests/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || "Test run failed");
+        } else {
+          showToast(`Tests: ${data.passed} pass, ${data.failed} fail, ${data.blocked} blocked`);
+        }
+        await loadGraph(false);
+      } catch {
+        showToast("Error running tests");
+      } finally {
+        state.runningTests = false;
+        el.runTestsBtn.textContent = "Run Tests";
+        el.runTestsBtn.disabled = false;
+        renderDrawer();
+      }
+    }
+
     function renderRisksTab() {
       const { summary, risks, uncovered } = state.snap;
       const pct = summary.totalFiles > 0 ? Math.round((summary.coveredFiles / summary.totalFiles) * 100) : 100;
@@ -1739,6 +1980,7 @@
 
       el.projectName.textContent = snap.projectName;
       el.coverageBadge.textContent = `Coverage: ${snap.summary.coveredFiles}/${snap.summary.totalFiles}`;
+      el.tabTests.textContent = `Tests (${snap.summary.passedPaths || 0}/${snap.summary.totalPaths || 0})`;
       el.tabRisks.textContent = `Risks (${snap.summary.riskCount})`;
       el.tabReqs.textContent = `Reqs (${snap.summary.requirementCount})`;
 
@@ -1825,6 +2067,11 @@
     });
 
     el.overviewNavBtn.addEventListener("click", () => switchToOverview(null));
+    el.runTestsBtn.addEventListener("click", () => {
+      state.activeTab = "tests";
+      syncTabButtons();
+      runTestsFromUI();
+    });
     el.searchInput.addEventListener("input", () => {
       state.search = el.searchInput.value.trim();
       renderCanvas();

@@ -35,6 +35,11 @@ type Snapshot struct {
 type SnapshotSummary struct {
 	FlowCount        int `json:"flowCount"`
 	StaleFlowCount   int `json:"staleFlowCount"`
+	TotalPaths       int `json:"totalPaths"`
+	PassedPaths      int `json:"passedPaths"`
+	FailedPaths      int `json:"failedPaths"`
+	BlockedPaths     int `json:"blockedPaths"`
+	UntestedPaths    int `json:"untestedPaths"`
 	NodeCount        int `json:"nodeCount"`
 	EdgeCount        int `json:"edgeCount"`
 	RequirementCount int `json:"requirementCount"`
@@ -116,8 +121,29 @@ func BuildSnapshot(root string) (*Snapshot, error) {
 	p, loadIssues := loom.Load(root)
 	checkIssues := p.Check()
 	flows, flowIssues := LoadFlows(p.Root)
+	envIssues := CheckEnvGitignore(p.Root)
+	envMap, _ := LoadTestEnv(p.Root)
+	testStore := LoadTestResults(p.Root)
+
+	for i := range flows {
+		recMap := flowRecordsFromStore(flows[i].ID, testStore)
+		for _, t := range flows[i].Tests {
+			if blocked, reasons := CheckTestPrerequisites(p.Root, t, envMap, false); blocked {
+				rec := recMap[t.ID]
+				rec.FlowID = flows[i].ID
+				rec.TestID = t.ID
+				rec.Status = "blocked"
+				rec.BlockedReasons = reasons
+				recMap[t.ID] = rec
+			}
+		}
+		flows[i].Paths, flows[i].TestSummary = EnumerateFlowPaths(p.Root, &flows[i].FlowSpec, recMap, envMap)
+		flows[i].TestRecords = recMap
+	}
+
 	allIssues := append(loadIssues, checkIssues...)
 	allIssues = append(allIssues, flowIssues...)
+	allIssues = append(allIssues, envIssues...)
 
 	uncovered, err := p.Uncovered(loom.UncoveredOptions{})
 	if err != nil {
@@ -191,10 +217,16 @@ func BuildSnapshot(root string) (*Snapshot, error) {
 	risks := buildRisks(allIssues, nodeByPath, nodes, incomingCount, uncovered, flows)
 
 	staleFlows := 0
+	totalPaths, passedPaths, failedPaths, blockedPaths, untestedPaths := 0, 0, 0, 0, 0
 	for _, fl := range flows {
 		if fl.Status != "fresh" {
 			staleFlows++
 		}
+		totalPaths += fl.TestSummary.TotalPaths
+		passedPaths += fl.TestSummary.PassedPaths
+		failedPaths += fl.TestSummary.FailedPaths
+		blockedPaths += fl.TestSummary.BlockedPaths
+		untestedPaths += fl.TestSummary.UntestedPaths
 	}
 
 	riskCountByNode := make(map[string]int)
@@ -223,6 +255,11 @@ func BuildSnapshot(root string) (*Snapshot, error) {
 		Summary: SnapshotSummary{
 			FlowCount:        len(flows),
 			StaleFlowCount:   staleFlows,
+			TotalPaths:       totalPaths,
+			PassedPaths:      passedPaths,
+			FailedPaths:      failedPaths,
+			BlockedPaths:     blockedPaths,
+			UntestedPaths:    untestedPaths,
 			NodeCount:        len(nodes),
 			EdgeCount:        len(edges),
 			RequirementCount: len(reqs),
@@ -412,6 +449,79 @@ func buildRisks(
 					AgentPrompt: prompt,
 				})
 			}
+		}
+
+		for _, t := range fl.Tests {
+			rec, ok := fl.TestRecords[t.ID]
+			if !ok {
+				continue
+			}
+			firstStep := ""
+			if len(t.Path) > 0 {
+				firstStep = t.Path[0]
+			}
+			if rec.Status == "fail" {
+				risks = append(risks, GraphRisk{
+					ID:       nextID("testfail"),
+					Severity: "error",
+					Category: "test_fail",
+					FlowID:   fl.ID,
+					StepID:   firstStep,
+					Path:     t.File,
+					Title:    fmt.Sprintf("[%s] Test failed: %s", fl.ID, t.Name),
+					Detail:   fmt.Sprintf("Command `%s` failed. %s", t.Command, rec.Output),
+					AgentPrompt: fmt.Sprintf(
+						"Test `%s` (%s, file: %s) in flow `%s` failed with:\n%s\nFix the implementation or test, then run `loom graph test %s`.",
+						t.ID,
+						t.Name,
+						t.File,
+						fl.ID,
+						rec.Output,
+						fl.ID,
+					),
+				})
+			} else if rec.Status == "blocked" {
+				reasons := strings.Join(rec.BlockedReasons, ", ")
+				risks = append(risks, GraphRisk{
+					ID:       nextID("testblocked"),
+					Severity: "warn",
+					Category: "test_blocked",
+					FlowID:   fl.ID,
+					StepID:   firstStep,
+					Path:     t.File,
+					Title:    fmt.Sprintf("[%s] Test blocked: %s", fl.ID, t.Name),
+					Detail:   fmt.Sprintf("Prerequisites missing: %s", reasons),
+					AgentPrompt: fmt.Sprintf(
+						"Test `%s` (%s) in flow `%s` is blocked (%s). Either populate the missing key/fixture in unversioned `.env.test.local`, or ask the agent to mock that external dependency in %s.",
+						t.ID,
+						t.Name,
+						fl.ID,
+						reasons,
+						t.File,
+					),
+				})
+			}
+		}
+
+		for _, fp := range fl.Paths {
+			if fp.Status != "untested" {
+				continue
+			}
+			firstStep := ""
+			if len(fp.Steps) > 0 {
+				firstStep = fp.Steps[0]
+			}
+			risks = append(risks, GraphRisk{
+				ID:          nextID("untested"),
+				Severity:    "info",
+				Category:    "test_untested",
+				FlowID:      fl.ID,
+				StepID:      firstStep,
+				Path:        fl.Path,
+				Title:       fmt.Sprintf("[%s] Untested %s path: %s", fl.ID, fp.Outcome, strings.Join(fp.Labels, " -> ")),
+				Detail:      fmt.Sprintf("No deterministic test covers path [%s].", strings.Join(fp.Steps, " -> ")),
+				AgentPrompt: fp.AgentPrompt,
+			})
 		}
 	}
 

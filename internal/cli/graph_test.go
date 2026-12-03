@@ -50,6 +50,13 @@ steps:
     kind: trigger
     label: Start App
     file: src/app.ts
+tests:
+  - id: boot-ok
+    name: Boots cleanly
+    kind: unit
+    path: [start]
+    file: src/app.ts
+    command: "true"
 `
 	if err := os.WriteFile(filepath.Join(r.root, ".loom", "flows", "app-boot.yaml"), []byte(flowYAML), 0o644); err != nil {
 		t.Fatal(err)
@@ -62,6 +69,15 @@ steps:
 	}
 	if len(sealed) != 1 || sealed[0].ID != "app-boot" || sealed[0].FileCount != 1 {
 		t.Fatalf("unexpected seal output: %+v", sealed)
+	}
+
+	testOut := r.ok("graph", "test", "--json")
+	var testRes graphui.TestRunSummary
+	if err := json.Unmarshal([]byte(testOut), &testRes); err != nil {
+		t.Fatalf("loom graph test --json invalid: %v\n%s", err, testOut)
+	}
+	if testRes.Passed != 1 || testRes.Failed != 0 || testRes.UntestedPaths != 0 {
+		t.Fatalf("unexpected test summary: %+v", testRes)
 	}
 
 	statusOut := r.ok("graph", "status", "--json")

@@ -34,6 +34,9 @@ var ValidStepKinds = []string{
 // ValidBranchTypes lists valid branch tags for FlowNext.
 var ValidBranchTypes = []string{"", "ok", "error", "cond"}
 
+// ValidTestKinds lists valid test kinds in FlowTest.
+var ValidTestKinds = []string{"unit", "integration", "ui"}
+
 // FlowSpec represents one end-to-end business flow in .loom/flows/<id>.yaml.
 type FlowSpec struct {
 	ID           string            `yaml:"id,omitempty" json:"id"`
@@ -44,6 +47,52 @@ type FlowSpec struct {
 	Tags         []string          `yaml:"tags,omitempty" json:"tags"`
 	SourceHashes map[string]string `yaml:"source_hashes,omitempty" json:"sourceHashes"`
 	Steps        []FlowStep        `yaml:"steps" json:"steps"`
+	Tests        []FlowTest        `yaml:"tests,omitempty" json:"tests"`
+}
+
+// FlowTest binds a deterministic test command to one enumerated flow path.
+type FlowTest struct {
+	ID            string   `yaml:"id" json:"id"`
+	Name          string   `yaml:"name" json:"name"`
+	Kind          string   `yaml:"kind" json:"kind"` // unit | integration | ui
+	Path          []string `yaml:"path" json:"path"`
+	File          string   `yaml:"file,omitempty" json:"file,omitempty"`
+	Command       string   `yaml:"command" json:"command"`
+	RequiresEnv   []string `yaml:"requires_env,omitempty" json:"requiresEnv"`
+	RequiresFiles []string `yaml:"requires_files,omitempty" json:"requiresFiles"`
+	RequiresURL   string   `yaml:"requires_url,omitempty" json:"requiresUrl,omitempty"`
+}
+
+// FlowPath is a deterministically enumerated execution path from trigger to terminal step.
+type FlowPath struct {
+	ID          string   `json:"id"`
+	Steps       []string `json:"steps"`
+	Labels      []string `json:"labels"`
+	Outcome     string   `json:"outcome"` // happy | unhappy
+	Status      string   `json:"status"`  // pass | fail | blocked | untested
+	TestIDs     []string `json:"testIds"`
+	AgentPrompt string   `json:"agentPrompt"`
+}
+
+// FlowTestSummary aggregates path and test status counts for one flow.
+type FlowTestSummary struct {
+	TotalPaths    int `json:"totalPaths"`
+	PassedPaths   int `json:"passedPaths"`
+	FailedPaths   int `json:"failedPaths"`
+	BlockedPaths  int `json:"blockedPaths"`
+	UntestedPaths int `json:"untestedPaths"`
+	TotalTests    int `json:"totalTests"`
+}
+
+// TestRunRecord persists the latest deterministic execution outcome for a FlowTest.
+type TestRunRecord struct {
+	FlowID         string   `json:"flowId"`
+	TestID         string   `json:"testId"`
+	Status         string   `json:"status"` // pass | fail | blocked
+	DurationMs     int64    `json:"durationMs"`
+	RanAt          string   `json:"ranAt"`
+	Output         string   `json:"output,omitempty"`
+	BlockedReasons []string `json:"blockedReasons,omitempty"`
 }
 
 // FlowStep is a single node inside a FlowSpec.
@@ -74,14 +123,17 @@ type StepRisk struct {
 	Message  string `yaml:"message" json:"message"`
 }
 
-// LoadedFlow is a parsed FlowSpec enriched with file path and staleness status.
+// LoadedFlow is a parsed FlowSpec enriched with file path, staleness status, paths and test results.
 type LoadedFlow struct {
 	FlowSpec
-	Path         string   `json:"path"`
-	Status       string   `json:"status"` // fresh | stale | unsealed
-	StaleFiles   []string `json:"staleFiles"`
-	MissingFiles []string `json:"missingFiles"`
-	RiskCount    int      `json:"riskCount"`
+	Path         string                   `json:"path"`
+	Status       string                   `json:"status"` // fresh | stale | unsealed
+	StaleFiles   []string                 `json:"staleFiles"`
+	MissingFiles []string                 `json:"missingFiles"`
+	RiskCount    int                      `json:"riskCount"`
+	Paths        []FlowPath               `json:"paths"`
+	TestSummary  FlowTestSummary          `json:"testSummary"`
+	TestRecords  map[string]TestRunRecord `json:"testRecords"`
 }
 
 // SealResult summarizes sealing one flow YAML with current file SHA-256 hashes.
@@ -205,6 +257,8 @@ func LoadFlows(root string) ([]LoadedFlow, []loom.Issue) {
 			StaleFiles:   staleFiles,
 			MissingFiles: missingFiles,
 			RiskCount:    riskCount,
+			Paths:        []FlowPath{},
+			TestRecords:  map[string]TestRunRecord{},
 		})
 	}
 
@@ -378,6 +432,9 @@ func normalizeFlowSpec(spec *FlowSpec) {
 	if spec.Steps == nil {
 		spec.Steps = []FlowStep{}
 	}
+	if spec.Tests == nil {
+		spec.Tests = []FlowTest{}
+	}
 	for i := range spec.Steps {
 		s := &spec.Steps[i]
 		s.File = normalizeRelPath(s.File)
@@ -392,6 +449,22 @@ func normalizeFlowSpec(spec *FlowSpec) {
 		}
 		if s.Risks == nil {
 			s.Risks = []StepRisk{}
+		}
+	}
+	for i := range spec.Tests {
+		t := &spec.Tests[i]
+		t.File = normalizeRelPath(t.File)
+		if t.Path == nil {
+			t.Path = []string{}
+		}
+		if t.RequiresEnv == nil {
+			t.RequiresEnv = []string{}
+		}
+		if t.RequiresFiles == nil {
+			t.RequiresFiles = []string{}
+		}
+		for j := range t.RequiresFiles {
+			t.RequiresFiles[j] = normalizeRelPath(t.RequiresFiles[j])
 		}
 	}
 }
@@ -480,6 +553,65 @@ func validateFlowSpec(spec *FlowSpec, relPath string) []loom.Issue {
 					Path:     relPath,
 					Msg:      fmt.Sprintf("step %q next branch %q should be ok, error, cond, or empty", s.ID, nxt.Branch),
 				})
+			}
+		}
+	}
+
+	testIDs := make(map[string]bool, len(spec.Tests))
+	for _, t := range spec.Tests {
+		if strings.TrimSpace(t.ID) == "" {
+			issues = append(issues, loom.Issue{
+				Severity: loom.SevError,
+				Path:     relPath,
+				Msg:      "test entry is missing id",
+			})
+			continue
+		}
+		if testIDs[t.ID] {
+			issues = append(issues, loom.Issue{
+				Severity: loom.SevError,
+				Path:     relPath,
+				Msg:      fmt.Sprintf("duplicate test id %q", t.ID),
+			})
+		}
+		testIDs[t.ID] = true
+
+		if strings.TrimSpace(t.Name) == "" {
+			issues = append(issues, loom.Issue{
+				Severity: loom.SevError,
+				Path:     relPath,
+				Msg:      fmt.Sprintf("test %q is missing name", t.ID),
+			})
+		}
+		if !slices.Contains(ValidTestKinds, t.Kind) {
+			issues = append(issues, loom.Issue{
+				Severity: loom.SevError,
+				Path:     relPath,
+				Msg:      fmt.Sprintf("test %q has invalid kind %q (expected one of %s)", t.ID, t.Kind, strings.Join(ValidTestKinds, ", ")),
+			})
+		}
+		if strings.TrimSpace(t.Command) == "" {
+			issues = append(issues, loom.Issue{
+				Severity: loom.SevError,
+				Path:     relPath,
+				Msg:      fmt.Sprintf("test %q is missing command", t.ID),
+			})
+		}
+		if len(t.Path) == 0 {
+			issues = append(issues, loom.Issue{
+				Severity: loom.SevError,
+				Path:     relPath,
+				Msg:      fmt.Sprintf("test %q must specify non-empty path of step ids", t.ID),
+			})
+		} else {
+			for _, sid := range t.Path {
+				if !stepIDs[sid] {
+					issues = append(issues, loom.Issue{
+						Severity: loom.SevError,
+						Path:     relPath,
+						Msg:      fmt.Sprintf("test %q path references unknown step %q", t.ID, sid),
+					})
+				}
 			}
 		}
 	}

@@ -47,6 +47,27 @@ func NewHandler(root string) http.Handler {
 		writeJSON(w, http.StatusOK, snap)
 	})
 
+	mux.HandleFunc("POST /api/tests/run", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			FlowID string `json:"flowId"`
+			Kind   string `json:"kind"`
+		}
+		if r.Body != nil {
+			_ = json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&body)
+		}
+		var opts RunTestsOptions
+		if strings.TrimSpace(body.FlowID) != "" {
+			opts.FlowIDs = []string{strings.TrimSpace(body.FlowID)}
+		}
+		opts.Kind = strings.TrimSpace(body.Kind)
+		res, err := RunFlowTests(r.Context(), absRoot, opts)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
 	mux.HandleFunc("GET /api/file", func(w http.ResponseWriter, r *http.Request) {
 		relParam := strings.TrimSpace(r.URL.Query().Get("path"))
 		if relParam == "" {

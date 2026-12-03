@@ -94,11 +94,38 @@ Attach `risks:` directly to the step where the risk lives (explained conceptuall
 - `warn`: missing input validation, unhandled external timeout/error branch, unbounded query without limit, missing duplicate/conflict check.
 - `info`: missing tests or missing `.loom/requirements/` coverage on a critical step.
 
-## 6. Seal and verify
+## 6. Flow-Driven Automated Tests (`tests:`)
+
+Every flow graph enumerates all happy and unhappy execution paths from trigger to terminal steps. Generate real deterministic tests covering **all paths**:
+
+- **`unit` / `integration`**: API handlers, validation, auth, and DB writes (using project runner: `bun test`, `vitest`, `go test`, `pytest`). Mock/stub `external` APIs by default so tests run fast and offline.
+- **`ui`**: End-to-end browser tests (e.g. Playwright) using resilient selectors (`getByRole`, `getByLabel`, `data-testid`) and `requires_url` / Playwright `webServer` config.
+- **Secrets & Fixtures**: **Never** write secrets into `.loom/`. List only variable names in `requires_env: [STRIPE_TEST_KEY]` (read from unversioned `.env.test.local` / `.env.test` / `.env`) and fixture paths in `requires_files`.
+
+```yaml
+tests:
+  - id: happy-create-link
+    name: Creates short link for authenticated user
+    kind: integration        # unit | integration | ui
+    path: [entry, check-auth, save-link, ok-resp]
+    file: tests/links.test.ts
+    command: bun test tests/links.test.ts -t "creates short link"
+  - id: unhappy-unauth
+    name: Rejects unauthenticated request with 401
+    kind: ui
+    path: [entry, check-auth, err-unauth]
+    file: tests/e2e/links.spec.ts
+    command: npx playwright test tests/e2e/links.spec.ts -g "unauthenticated"
+    requires_url: http://127.0.0.1:3000
+    requires_env: [SUPABASE_TEST_KEY]
+```
+
+## 7. Seal, run, and verify
 
 ```sh
 loom graph seal
+loom graph test
 loom graph status
 ```
 
-`loom graph seal` validates every flow schema and locks the SHA-256 `source_hashes` of all referenced files. Whenever a source file changes later, `loom graph status` and the UI automatically flag only the affected flow(s) as `STALE`.
+`loom graph seal` validates every flow schema and locks SHA-256 `source_hashes`. `loom graph test` executes declared tests deterministically (loading unversioned `.env*` files without exposing values) and updates `.loom/test-results.json` for the canvas (`PASS` / `FAIL` / `BLOCKED` / `UNTESTED`). Whenever a source file changes later, only the affected flow(s) become `STALE`.
