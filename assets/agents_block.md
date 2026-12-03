@@ -33,4 +33,8 @@ When the user settles a new project-wide constraint, record it with
 `loom req new` (see the `loom-requirements` skill). Never edit generated
 `loom-req-*` skill folders: edit `.loom/requirements/<id>.md` and run `loom sync`.
 
-Details: skills `loom-structure`, `loom-requirements`, `loom-grill`; `loom <command> --help`.
+Visual flow canvas: when asked to run `loom graph init` or map/refresh
+end-to-end flows in `.loom/flows/`, follow the `loom-graph` skill and finish
+with `loom graph seal`.
+
+Details: skills `loom-structure`, `loom-requirements`, `loom-grill`, `loom-graph`; `loom <command> --help`.

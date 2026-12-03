@@ -32,4 +32,46 @@ func TestGraphCmdJSON(t *testing.T) {
 	if len(snap.Nodes[0].Signals.Models) == 0 || snap.Nodes[0].Signals.Models[0] != "AppCfg" {
 		t.Fatalf("expected AppCfg signal extracted, got %v", snap.Nodes[0].Signals.Models)
 	}
+
+	// Test `loom graph init --json`, writing a flow, `loom graph seal`, and `loom graph status --json`.
+	initOut := r.ok("graph", "init", "--json")
+	var bp graphui.InitBlueprint
+	if err := json.Unmarshal([]byte(initOut), &bp); err != nil {
+		t.Fatalf("loom graph init --json invalid: %v\n%s", err, initOut)
+	}
+	if bp.FlowsDir != ".loom/flows" {
+		t.Fatalf("unexpected FlowsDir: %s", bp.FlowsDir)
+	}
+
+	flowYAML := `id: app-boot
+title: App Boot
+steps:
+  - id: start
+    kind: trigger
+    label: Start App
+    file: src/app.ts
+`
+	if err := os.WriteFile(filepath.Join(r.root, ".loom", "flows", "app-boot.yaml"), []byte(flowYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	sealOut := r.ok("graph", "seal", "--json")
+	var sealed []graphui.SealResult
+	if err := json.Unmarshal([]byte(sealOut), &sealed); err != nil {
+		t.Fatalf("loom graph seal --json invalid: %v\n%s", err, sealOut)
+	}
+	if len(sealed) != 1 || sealed[0].ID != "app-boot" || sealed[0].FileCount != 1 {
+		t.Fatalf("unexpected seal output: %+v", sealed)
+	}
+
+	statusOut := r.ok("graph", "status", "--json")
+	var statusResp struct {
+		Flows []graphui.FlowStatusSummary `json:"flows"`
+	}
+	if err := json.Unmarshal([]byte(statusOut), &statusResp); err != nil {
+		t.Fatalf("loom graph status --json invalid: %v\n%s", err, statusOut)
+	}
+	if len(statusResp.Flows) != 1 || statusResp.Flows[0].Status != "fresh" {
+		t.Fatalf("expected fresh flow in status, got %+v", statusResp.Flows)
+	}
 }

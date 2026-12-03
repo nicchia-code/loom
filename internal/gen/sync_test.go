@@ -47,7 +47,7 @@ func TestSyncRequirementSkills(t *testing.T) {
 		if !strings.HasPrefix(string(data), "---\nname: loom-req-x\ndescription: 'Use when: x: y'\n---\n") || !strings.HasSuffix(string(data), "\nRules.\n") {
 			t.Errorf("%s: unexpected skill:\n%s", dir, data)
 		}
-		for _, s := range []string{"loom-structure", "loom-requirements", "loom-grill", "loom-bootstrap"} {
+		for _, s := range []string{"loom-structure", "loom-requirements", "loom-grill", "loom-bootstrap", "loom-graph"} {
 			if !exists(filepath.Join(p.Root, dir, s, "SKILL.md")) {
 				t.Errorf("%s: embedded skill %s missing", dir, s)
 			}

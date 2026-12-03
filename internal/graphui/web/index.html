@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Loom Graph — Visual Architecture & Risk Canvas</title>
+  <title>Loom Graph — Multi-Flow n8n Canvas</title>
   <style>
     :root {
       --bg: #0b0e14;
@@ -15,14 +15,32 @@
       --text: #e6edf7;
       --text-muted: #8b9bb4;
       --text-dim: #62728d;
+
+      /* Architecture kinds */
       --flow: #6366f1;
       --component: #06b6d4;
       --module: #10b981;
       --data: #f59e0b;
       --external: #f43f5e;
+
+      /* Flow step kinds */
+      --step-trigger: #8b5cf6;
+      --step-auth: #ec4899;
+      --step-validate: #06b6d4;
+      --step-logic: #6366f1;
+      --step-db_read: #3b82f6;
+      --step-db_write: #f59e0b;
+      --step-external: #f43f5e;
+      --step-response: #10b981;
+      --step-error: #ef4444;
+
       --error: #ef4444;
       --warn: #f59e0b;
       --info: #38bdf8;
+      --fresh: #10b981;
+      --stale: #f59e0b;
+      --unsealed: #38bdf8;
+
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     }
@@ -58,7 +76,6 @@
       z-index: 20;
       overflow-x: auto;
     }
-
     .brand {
       display: flex;
       align-items: center;
@@ -66,7 +83,6 @@
       font-weight: 700;
       letter-spacing: -0.01em;
       white-space: nowrap;
-      margin-right: 4px;
     }
     .brand-dot {
       width: 10px;
@@ -84,32 +100,25 @@
       border: 1px solid var(--border);
       border-radius: 999px;
     }
-
     .sep {
       width: 1px;
       height: 22px;
       background: var(--border);
       flex-shrink: 0;
     }
-
     .search-input {
       background: #0d1119;
       border: 1px solid var(--border);
       color: var(--text);
       border-radius: 6px;
       padding: 5px 10px;
-      width: 185px;
+      width: 190px;
       font-size: 12px;
       outline: none;
     }
     .search-input:focus { border-color: var(--flow); }
 
-    .pill-group {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-
+    .pill-group { display: flex; align-items: center; gap: 4px; }
     .pill {
       display: inline-flex;
       align-items: center;
@@ -130,11 +139,7 @@
       border-color: var(--border-strong);
       background: #1e273b;
     }
-    .pill .swatch {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-    }
+    .pill .swatch { width: 7px; height: 7px; border-radius: 50%; }
 
     .btn {
       background: #182032;
@@ -151,9 +156,9 @@
     .btn.active { background: #263150; border-color: var(--flow); color: #fff; }
     .btn-primary { background: var(--flow); border-color: var(--flow); color: #fff; }
     .btn-primary:hover { filter: brightness(1.1); }
+    .btn-warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.5); color: #fcd34d; }
 
     .spacer { flex: 1; }
-
     .cov-badge {
       font-size: 11px;
       color: var(--text-muted);
@@ -164,16 +169,97 @@
       white-space: nowrap;
     }
 
-    /* Main Workspace */
+    /* 3-Pane Workspace */
     .workspace {
       display: grid;
-      grid-template-columns: 1fr 410px;
+      grid-template-columns: 240px 1fr 410px;
       height: 100%;
       overflow: hidden;
       position: relative;
     }
 
-    /* Canvas */
+    /* Left Flow Sidebar */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .sidebar-section {
+      padding: 10px 10px 6px;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sidebar-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 8px 12px;
+    }
+    .nav-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--text);
+      cursor: pointer;
+      margin-bottom: 4px;
+      display: block;
+    }
+    .nav-item:hover { background: #171e2d; border-color: var(--border); }
+    .nav-item.active {
+      background: #1c2437;
+      border-color: var(--flow);
+      box-shadow: inset 3px 0 0 var(--flow);
+    }
+    .nav-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-weight: 600;
+      font-size: 12.5px;
+    }
+    .nav-sub {
+      margin-top: 3px;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status-fresh { background: var(--fresh); }
+    .status-stale { background: var(--stale); box-shadow: 0 0 6px rgba(245,158,11,0.7); }
+    .status-unsealed { background: var(--unsealed); }
+
+    .empty-flows-cta {
+      margin: 8px 2px;
+      padding: 10px;
+      border-radius: 8px;
+      background: #141a27;
+      border: 1px dashed var(--border-strong);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+
+    /* Center Canvas */
     .canvas-wrap {
       position: relative;
       overflow: hidden;
@@ -203,17 +289,34 @@
 
     .edge-path {
       fill: none;
-      stroke-width: 2;
+      stroke-width: 2.1;
       transition: stroke 0.15s, opacity 0.15s;
     }
-    .edge-path.calls { stroke: #6366f1; opacity: 0.72; }
+    .edge-path.calls, .edge-path.branch-ok, .edge-path.branch- { stroke: #6366f1; opacity: 0.78; }
+    .edge-path.branch-cond { stroke: #06b6d4; stroke-dasharray: 5 3; opacity: 0.8; }
+    .edge-path.branch-error { stroke: #ef4444; stroke-dasharray: 5 3; opacity: 0.85; }
     .edge-path.depends_on { stroke: #64748b; stroke-dasharray: 5 4; opacity: 0.65; }
     .edge-path.part_of { stroke: #334155; stroke-dasharray: 2 4; opacity: 0.55; }
     .edge-path.missing { stroke: var(--error); stroke-dasharray: 4 3; opacity: 0.85; }
-    .edge-path.highlight { stroke-width: 3; opacity: 1; }
-    .edge-path.dimmed { opacity: 0.14; }
+    .edge-path.highlight { stroke-width: 3.1; opacity: 1; }
+    .edge-path.dimmed { opacity: 0.15; }
 
-    /* n8n-style Node Card */
+    .edge-label-pill {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-family: var(--mono);
+      background: #101521;
+      border: 1px solid var(--border-strong);
+      color: var(--text-muted);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .edge-label-pill.branch-error { border-color: rgba(239,68,68,0.6); color: #fca5a5; }
+
+    /* Cards (both Overview Nodes and Flow Steps) */
     .node-card {
       position: absolute;
       width: 248px;
@@ -224,15 +327,12 @@
       cursor: pointer;
       transition: border-color 0.12s, box-shadow 0.12s, opacity 0.15s;
     }
-    .node-card:hover {
-      background: var(--bg-card-hover);
-      border-color: var(--border-strong);
-    }
+    .node-card:hover { background: var(--bg-card-hover); border-color: var(--border-strong); }
     .node-card.selected {
       border-color: #818cf8;
       box-shadow: 0 0 0 2px rgba(129, 140, 248, 0.35), 0 12px 30px rgba(0, 0, 0, 0.55);
     }
-    .node-card.dimmed { opacity: 0.25; }
+    .node-card.dimmed { opacity: 0.22; }
 
     .node-accent {
       height: 4px;
@@ -244,6 +344,16 @@
     .kind-module .node-accent { background: var(--module); }
     .kind-data .node-accent { background: var(--data); }
     .kind-external .node-accent { background: var(--external); }
+
+    .step-trigger .node-accent { background: var(--step-trigger); }
+    .step-auth .node-accent { background: var(--step-auth); }
+    .step-validate .node-accent { background: var(--step-validate); }
+    .step-logic .node-accent { background: var(--step-logic); }
+    .step-db_read .node-accent { background: var(--step-db_read); }
+    .step-db_write .node-accent { background: var(--step-db_write); }
+    .step-external .node-accent { background: var(--step-external); }
+    .step-response .node-accent { background: var(--step-response); }
+    .step-error .node-accent { background: var(--step-error); }
 
     .port {
       position: absolute;
@@ -258,9 +368,7 @@
     .port-in { left: -6px; }
     .port-out { right: -6px; }
 
-    .node-body {
-      padding: 10px 12px;
-    }
+    .node-body { padding: 10px 12px; }
     .node-head {
       display: flex;
       align-items: center;
@@ -277,12 +385,23 @@
       border-radius: 4px;
       background: #101521;
       border: 1px solid var(--border);
+      color: #cbd5e1;
     }
     .kind-flow .kind-badge { color: #a5b4fc; border-color: rgba(99, 102, 241, 0.4); }
     .kind-component .kind-badge { color: #67e8f9; border-color: rgba(6, 182, 212, 0.4); }
     .kind-module .kind-badge { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
     .kind-data .kind-badge { color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
     .kind-external .kind-badge { color: #fda4af; border-color: rgba(244, 63, 94, 0.4); }
+
+    .step-trigger .kind-badge { color: #c4b5fd; border-color: rgba(139, 92, 246, 0.45); }
+    .step-auth .kind-badge { color: #f9a8d4; border-color: rgba(236, 72, 153, 0.45); }
+    .step-validate .kind-badge { color: #67e8f9; border-color: rgba(6, 182, 212, 0.45); }
+    .step-logic .kind-badge { color: #a5b4fc; border-color: rgba(99, 102, 241, 0.45); }
+    .step-db_read .kind-badge { color: #93c5fd; border-color: rgba(59, 130, 246, 0.45); }
+    .step-db_write .kind-badge { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); }
+    .step-external .kind-badge { color: #fda4af; border-color: rgba(244, 63, 94, 0.45); }
+    .step-response .kind-badge { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45); }
+    .step-error .kind-badge { color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
 
     .risk-dot {
       font-size: 10px;
@@ -292,6 +411,11 @@
       background: rgba(245, 158, 11, 0.16);
       color: #fbbf24;
       border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+    .risk-dot.has-error {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.5);
     }
 
     .node-title {
@@ -321,7 +445,6 @@
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
-
     .node-meta {
       display: flex;
       flex-wrap: wrap;
@@ -334,7 +457,26 @@
       font-family: var(--mono);
     }
 
-    /* Canvas floating controls */
+    /* Stale Banner on Canvas */
+    .stale-banner {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(30, 24, 15, 0.92);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      color: #fde68a;
+      font-size: 12px;
+      z-index: 12;
+      backdrop-filter: blur(8px);
+    }
+
     .canvas-controls {
       position: absolute;
       left: 14px;
@@ -370,7 +512,6 @@
       height: 100%;
       overflow: hidden;
     }
-
     .tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -392,16 +533,9 @@
       border-bottom-color: var(--flow);
       background: var(--bg-panel);
     }
+    .drawer-content { flex: 1; overflow-y: auto; padding: 14px; }
 
-    .drawer-content {
-      flex: 1;
-      overflow-y: auto;
-      padding: 14px;
-    }
-
-    .section {
-      margin-bottom: 16px;
-    }
+    .section { margin-bottom: 16px; }
     .section-title {
       font-size: 11px;
       font-weight: 700;
@@ -413,7 +547,6 @@
       align-items: center;
       justify-content: space-between;
     }
-
     .card {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -421,12 +554,7 @@
       padding: 10px 12px;
       margin-bottom: 8px;
     }
-
-    .chip-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
+    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip {
       display: inline-flex;
       align-items: center;
@@ -444,12 +572,7 @@
     .chip.static { cursor: default; }
     .chip.static:hover { border-color: var(--border); }
 
-    .signal-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
-      margin-bottom: 8px;
-    }
+    .signal-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
     .stat-box {
       background: #101521;
       border: 1px solid var(--border);
@@ -474,23 +597,35 @@
     }
     .file-row:hover { border-color: var(--component); }
 
-    pre.code-view {
+    .code-view {
       background: #090c12;
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 10px;
+      padding: 8px 0;
       font-family: var(--mono);
       font-size: 11px;
       line-height: 1.45;
       overflow: auto;
-      max-height: 280px;
-      white-space: pre;
+      max-height: 290px;
       color: #d5e0f2;
     }
-
-    .risk-card {
-      border-left: 3px solid var(--warn);
+    .code-line {
+      display: flex;
+      padding: 0 10px;
+      white-space: pre;
     }
+    .code-line.hl {
+      background: rgba(99, 102, 241, 0.22);
+      border-left: 2px solid var(--flow);
+    }
+    .code-ln {
+      width: 38px;
+      flex-shrink: 0;
+      color: var(--text-dim);
+      user-select: none;
+    }
+
+    .risk-card { border-left: 3px solid var(--warn); }
     .risk-card.sev-error { border-left-color: var(--error); }
     .risk-card.sev-warn { border-left-color: var(--warn); }
     .risk-card.sev-info { border-left-color: var(--info); }
@@ -552,10 +687,7 @@
       transition: opacity 0.15s, transform 0.15s;
       z-index: 50;
     }
-    .toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   </style>
 </head>
 <body>
@@ -569,13 +701,13 @@
 
       <div class="sep"></div>
 
-      <input class="search-input" id="searchInput" type="search" placeholder="Search nodes, files, tags..." />
+      <input class="search-input" id="searchInput" type="search" placeholder="Search steps, nodes, files..." />
 
-      <div class="pill-group" id="kindFilters"></div>
+      <div class="pill-group" id="overviewFilters"></div>
 
-      <div class="sep"></div>
+      <div class="sep" id="overviewSep"></div>
 
-      <div class="pill-group">
+      <div class="pill-group" id="edgeFilters">
         <button class="pill active" data-edge="calls">calls</button>
         <button class="pill active" data-edge="depends_on">depends_on</button>
         <button class="pill" data-edge="part_of">part_of</button>
@@ -589,21 +721,48 @@
     </header>
 
     <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-section">
+          <span>Workspace</span>
+        </div>
+        <div style="padding:0 8px 6px;">
+          <button class="nav-item" id="overviewNavBtn">
+            <div class="nav-title-row">
+              <span>Architecture Overview</span>
+              <span class="proj-name" id="overviewNodeCount">0</span>
+            </div>
+            <div class="nav-sub"><span>.loom/nodes/</span></div>
+          </button>
+        </div>
+
+        <div class="sidebar-section">
+          <span>Flows</span>
+          <span id="flowSidebarCount">0</span>
+        </div>
+        <div class="sidebar-list" id="flowsSidebar"></div>
+      </aside>
+
       <div class="canvas-wrap" id="canvasWrap">
+        <div class="stale-banner" id="staleBanner" style="display:none;"></div>
+
         <div class="stage" id="stage">
           <svg class="edges-layer" id="edgesSvg" width="4000" height="4000">
             <defs>
               <marker id="arrow-calls" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#6366f1"></path>
               </marker>
+              <marker id="arrow-cond" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#06b6d4"></path>
+              </marker>
+              <marker id="arrow-error" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"></path>
+              </marker>
               <marker id="arrow-depends" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"></path>
               </marker>
-              <marker id="arrow-missing" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"></path>
-              </marker>
             </defs>
           </svg>
+          <div id="edgeLabelsLayer"></div>
           <div id="nodesLayer"></div>
         </div>
 
@@ -619,7 +778,7 @@
 
       <aside class="drawer">
         <div class="tabs">
-          <button class="tab-btn active" data-tab="node">Node</button>
+          <button class="tab-btn active" data-tab="inspector" id="tabInspector">Inspector</button>
           <button class="tab-btn" data-tab="risks" id="tabRisks">Risks (0)</button>
           <button class="tab-btn" data-tab="reqs" id="tabReqs">Reqs (0)</button>
         </div>
@@ -640,47 +799,73 @@
     ];
     const STAGE_COL = { flow: 0, component: 1, module: 2, data: 3, external: 4 };
     const CARD_W = 248;
-    const CARD_H = 126;
+    const CARD_H = 128;
 
     const state = {
       snap: null,
-      positions: {},
-      selectedNodeId: null,
-      activeTab: "node",
+      viewMode: "overview", // "flow" | "overview"
+      activeFlowId: null,
+      positionsByView: {}, // key -> { nodeOrStepId: { x, y } }
+      selectedId: null,    // stepId in flow mode, nodeId in overview mode
+      activeTab: "inspector",
       search: "",
       activeKinds: new Set(KINDS.map((k) => k.id)),
       activeEdges: new Set(["calls", "depends_on"]),
       riskSeverityFilter: "all",
-      pan: { x: 48, y: 48 },
+      pan: { x: 48, y: 56 },
       zoom: 1,
       autoRefresh: false,
       autoTimer: null,
-      previewFile: null,
       previewData: null,
+      previewHighlight: null,
     };
 
     const el = {
       projectName: document.getElementById("projectName"),
       searchInput: document.getElementById("searchInput"),
-      kindFilters: document.getElementById("kindFilters"),
+      overviewFilters: document.getElementById("overviewFilters"),
+      overviewSep: document.getElementById("overviewSep"),
+      edgeFilters: document.getElementById("edgeFilters"),
       coverageBadge: document.getElementById("coverageBadge"),
       autoRefreshBtn: document.getElementById("autoRefreshBtn"),
       refreshBtn: document.getElementById("refreshBtn"),
+      overviewNavBtn: document.getElementById("overviewNavBtn"),
+      overviewNodeCount: document.getElementById("overviewNodeCount"),
+      flowSidebarCount: document.getElementById("flowSidebarCount"),
+      flowsSidebar: document.getElementById("flowsSidebar"),
+      staleBanner: document.getElementById("staleBanner"),
       canvasWrap: document.getElementById("canvasWrap"),
       stage: document.getElementById("stage"),
       edgesSvg: document.getElementById("edgesSvg"),
+      edgeLabelsLayer: document.getElementById("edgeLabelsLayer"),
       nodesLayer: document.getElementById("nodesLayer"),
       emptyCanvas: document.getElementById("emptyCanvas"),
       drawerContent: document.getElementById("drawerContent"),
+      tabInspector: document.getElementById("tabInspector"),
       tabRisks: document.getElementById("tabRisks"),
       tabReqs: document.getElementById("tabReqs"),
       toast: document.getElementById("toast"),
     };
 
+    function viewKey() {
+      return state.viewMode === "flow" ? `flow:${state.activeFlowId}` : "overview";
+    }
+
+    function currentPositions() {
+      const key = viewKey();
+      if (!state.positionsByView[key]) state.positionsByView[key] = {};
+      return state.positionsByView[key];
+    }
+
+    function activeFlow() {
+      if (!state.snap || state.viewMode !== "flow") return null;
+      return (state.snap.flows || []).find((f) => f.id === state.activeFlowId) || null;
+    }
+
     function showToast(msg) {
       el.toast.textContent = msg;
       el.toast.classList.add("show");
-      setTimeout(() => el.toast.classList.remove("show"), 1800);
+      setTimeout(() => el.toast.classList.remove("show"), 1900);
     }
 
     async function copyText(text, label = "Prompt copied for agent") {
@@ -706,13 +891,13 @@
         .replace(/"/g, "&quot;");
     }
 
-    function initKindPills() {
-      el.kindFilters.innerHTML = KINDS.map(
+    function initToolbarFilters() {
+      el.overviewFilters.innerHTML = KINDS.map(
         (k) => `<button class="pill active" data-kind="${k.id}">
           <span class="swatch" style="background:${k.color}"></span>${k.id}
         </button>`
       ).join("");
-      el.kindFilters.querySelectorAll("[data-kind]").forEach((btn) => {
+      el.overviewFilters.querySelectorAll("[data-kind]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const kind = btn.dataset.kind;
           if (state.activeKinds.has(kind)) {
@@ -726,7 +911,7 @@
         });
       });
 
-      document.querySelectorAll("[data-edge]").forEach((btn) => {
+      el.edgeFilters.querySelectorAll("[data-edge]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const et = btn.dataset.edge;
           if (state.activeEdges.has(et)) {
@@ -741,88 +926,257 @@
       });
     }
 
-    function computeAutoLayout(nodes, edges, force = false) {
+    function syncToolbarMode() {
+      const isOverview = state.viewMode === "overview";
+      el.overviewFilters.style.display = isOverview ? "flex" : "none";
+      el.overviewSep.style.display = isOverview ? "block" : "none";
+      el.edgeFilters.style.display = isOverview ? "flex" : "none";
+      el.tabInspector.textContent = isOverview ? "Node" : "Step";
+    }
+
+    function renderSidebar() {
+      if (!state.snap) return;
+      const flows = state.snap.flows || [];
+      el.overviewNodeCount.textContent = String((state.snap.nodes || []).length);
+      el.flowSidebarCount.textContent = String(flows.length);
+      el.overviewNavBtn.classList.toggle("active", state.viewMode === "overview");
+
+      if (flows.length === 0) {
+        const initPrompt = [
+          "Run `loom graph init --json` and use the `loom-graph` skill to decompose this codebase into focused 4-9 step end-to-end flows in `.loom/flows/<id>.yaml`.",
+          "Read the actual files for each step, capture inputs/outputs and semantic risks, and finish with `loom graph seal`.",
+        ].join("\n");
+        el.flowsSidebar.innerHTML = `<div class="empty-flows-cta">
+          <strong>No n8n flows yet</strong>
+          <p style="margin:6px 0 8px;">Ask your coding agent to analyze the repo and generate <code>.loom/flows/*.yaml</code>.</p>
+          <button class="btn btn-primary" id="copyInitPromptBtn" style="width:100%;">Copy <code>loom graph init</code> Prompt</button>
+        </div>`;
+        const btn = document.getElementById("copyInitPromptBtn");
+        if (btn) btn.addEventListener("click", () => copyText(initPrompt));
+        return;
+      }
+
+      el.flowsSidebar.innerHTML = flows
+        .map((f) => {
+          const isActive = state.viewMode === "flow" && state.activeFlowId === f.id;
+          return `<button class="nav-item${isActive ? " active" : ""}" data-flow-id="${esc(f.id)}">
+            <div class="nav-title-row">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.title || f.id)}</span>
+              <span class="status-dot status-${esc(f.status)}" title="${esc(f.status)}"></span>
+            </div>
+            <div class="nav-sub">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.trigger || f.id)}</span>
+              <span>${(f.steps || []).length}s${f.riskCount > 0 ? ` · ${f.riskCount}r` : ""}</span>
+            </div>
+          </button>`;
+        })
+        .join("");
+
+      el.flowsSidebar.querySelectorAll("[data-flow-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          switchToFlow(btn.dataset.flowId);
+        });
+      });
+    }
+
+    function computeOverviewLayout(nodes, force = false) {
+      const posMap = currentPositions();
       const byCol = new Map();
-      const depthMemo = new Map();
-      const adj = new Map();
-      for (const n of nodes) adj.set(n.id, []);
-      for (const e of edges) {
-        if (e.type !== "part_of" && !e.missing && adj.has(e.from)) {
-          adj.get(e.from).push(e.to);
+      for (const n of nodes) {
+        const col = STAGE_COL[n.kind] ?? 2;
+        if (!byCol.has(col)) byCol.set(col, []);
+        byCol.get(col).push(n);
+      }
+      const cols = [...byCol.keys()].sort((a, b) => a - b);
+      cols.forEach((col, colIdx) => {
+        const list = byCol.get(col).slice().sort((a, b) => a.id.localeCompare(b.id));
+        list.forEach((n, rowIdx) => {
+          if (!force && posMap[n.id]) return;
+          posMap[n.id] = { x: colIdx * 330, y: rowIdx * 165 };
+        });
+      });
+    }
+
+    function computeFlowLayout(flow, force = false) {
+      const posMap = currentPositions();
+      const steps = flow.steps || [];
+      if (steps.length === 0) return;
+
+      const stepMap = new Map(steps.map((s) => [s.id, s]));
+      const inDeg = new Map(steps.map((s) => [s.id, 0]));
+      for (const s of steps) {
+        for (const nxt of s.next || []) {
+          if (inDeg.has(nxt.to)) inDeg.set(nxt.to, inDeg.get(nxt.to) + 1);
         }
       }
 
-      // Compute semantic column + topological nudge
-      for (const n of nodes) {
-        const base = STAGE_COL[n.kind] ?? 2;
-        if (!byCol.has(base)) byCol.set(base, []);
-        byCol.get(base).push(n);
+      const roots = steps.filter((s) => s.kind === "trigger" || inDeg.get(s.id) === 0);
+      if (roots.length === 0) roots.push(steps[0]);
+
+      const colOf = new Map();
+      const isErrorTarget = new Map();
+      const queue = [];
+      for (const r of roots) {
+        colOf.set(r.id, 0);
+        queue.push(r.id);
       }
 
-      const colKeys = [...byCol.keys()].sort((a, b) => a - b);
-      colKeys.forEach((col, colIdx) => {
-        const list = byCol.get(col).slice().sort((a, b) => a.id.localeCompare(b.id));
-        list.forEach((n, rowIdx) => {
-          if (!force && state.positions[n.id]) return;
-          state.positions[n.id] = {
-            x: colIdx * 330,
-            y: rowIdx * 165,
-          };
+      while (queue.length > 0) {
+        const curId = queue.shift();
+        const cur = stepMap.get(curId);
+        if (!cur) continue;
+        const cCol = colOf.get(curId) ?? 0;
+        for (const nxt of cur.next || []) {
+          if (!stepMap.has(nxt.to)) continue;
+          if (nxt.branch === "error") isErrorTarget.set(nxt.to, true);
+          const prev = colOf.get(nxt.to);
+          if (prev === undefined || (prev < cCol + 1 && cCol + 1 < steps.length + 2)) {
+            colOf.set(nxt.to, cCol + 1);
+            queue.push(nxt.to);
+          }
+        }
+      }
+
+      for (const s of steps) {
+        if (!colOf.has(s.id)) colOf.set(s.id, 0);
+      }
+
+      const byCol = new Map();
+      for (const s of steps) {
+        const c = colOf.get(s.id);
+        if (!byCol.has(c)) byCol.set(c, []);
+        byCol.get(c).push(s);
+      }
+
+      for (const [c, list] of byCol.entries()) {
+        // Keep happy-path steps on top rows and error branches below
+        list.sort((a, b) => {
+          const ae = isErrorTarget.get(a.id) || a.kind === "error" ? 1 : 0;
+          const be = isErrorTarget.get(b.id) || b.kind === "error" ? 1 : 0;
+          return ae - be;
         });
-      });
-      void depthMemo;
+        list.forEach((s, rowIdx) => {
+          if (!force && posMap[s.id]) return;
+          posMap[s.id] = { x: c * 330, y: rowIdx * 175 };
+        });
+      }
     }
 
     function applyTransform() {
       el.stage.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
     }
 
-    function nodeMatchesFilters(n) {
-      if (!state.activeKinds.has(n.kind)) return false;
+    function itemMatchesSearch(hayParts) {
       if (!state.search) return true;
-      const q = state.search.toLowerCase();
-      const hay = [
-        n.id,
-        n.title,
-        n.summary,
-        n.kind,
-        ...(n.tags || []),
-        ...(n.resolvedFiles || []),
-        ...(n.signals?.routes || []),
-        ...(n.signals?.models || []),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
+      return hayParts.join(" ").toLowerCase().includes(state.search.toLowerCase());
+    }
+
+    function renderStaleBanner() {
+      const fl = activeFlow();
+      if (!fl || fl.status === "fresh") {
+        el.staleBanner.style.display = "none";
+        return;
+      }
+      const changed = [...(fl.staleFiles || []), ...(fl.missingFiles || [])];
+      const prompt = fl.status === "unsealed"
+        ? `Verify ${fl.path} against the source files and run \`loom graph seal ${fl.id}\`.`
+        : `Re-inspect changed files [${changed.join(", ")}] and update ${fl.path} (lines, inputs/outputs, risks), then run \`loom graph seal ${fl.id}\`.`;
+
+      el.staleBanner.style.display = "flex";
+      el.staleBanner.innerHTML = `
+        <span><strong>Flow ${esc(fl.status.toUpperCase())}:</strong> ${
+          fl.status === "unsealed"
+            ? "Run <code>loom graph seal</code> to lock SHA-256 hashes."
+            : `Source files changed (${esc(changed.join(", "))}).`
+        }</span>
+        <button class="btn btn-warn" id="copyStalePromptBtn">Copy Refresh Prompt</button>
+      `;
+      document.getElementById("copyStalePromptBtn").addEventListener("click", () => copyText(prompt));
     }
 
     function renderCanvas() {
       if (!state.snap) return;
-      const { nodes } = state.snap;
+      syncToolbarMode();
+      renderStaleBanner();
+
+      if (state.viewMode === "flow") {
+        const fl = activeFlow();
+        if (!fl) {
+          state.viewMode = "overview";
+          renderCanvas();
+          return;
+        }
+        renderFlowCanvas(fl);
+      } else {
+        renderOverviewCanvas();
+      }
+    }
+
+    function renderFlowCanvas(fl) {
+      const steps = fl.steps || [];
+      const posMap = currentPositions();
+      el.nodesLayer.innerHTML = "";
+      el.emptyCanvas.style.display = steps.length === 0 ? "flex" : "none";
+
+      for (const s of steps) {
+        const visible = itemMatchesSearch([s.id, s.kind, s.label, s.summary, s.file, s.node, ...(s.inputs || []), ...(s.outputs || [])]);
+        const pos = posMap[s.id] || { x: 0, y: 0 };
+        const hasErrRisk = (s.risks || []).some((r) => r.severity === "error");
+        const card = document.createElement("div");
+        card.className = `node-card step-${s.kind}${state.selectedId === s.id ? " selected" : ""}${visible ? "" : " dimmed"}`;
+        card.style.left = `${pos.x}px`;
+        card.style.top = `${pos.y}px`;
+
+        const loc = s.file ? (s.lines ? `${s.file}:${s.lines}` : s.file) : s.id;
+        card.innerHTML = `
+          <div class="node-accent"></div>
+          ${s.kind !== "trigger" ? '<div class="port port-in"></div>' : ""}
+          ${(s.next || []).length > 0 ? '<div class="port port-out"></div>' : ""}
+          <div class="node-body">
+            <div class="node-head">
+              <span class="kind-badge">${esc(s.kind)}</span>
+              ${(s.risks || []).length > 0 ? `<span class="risk-dot${hasErrRisk ? " has-error" : ""}">${s.risks.length} risk${s.risks.length > 1 ? "s" : ""}</span>` : ""}
+            </div>
+            <div class="node-title">${esc(s.label || s.id)}</div>
+            <div class="node-id">${esc(loc)}</div>
+            ${s.summary ? `<div class="node-summary">${esc(s.summary)}</div>` : ""}
+            <div class="node-meta">
+              <span>in:${(s.inputs || []).length}</span>
+              <span>out:${(s.outputs || []).length}</span>
+              ${s.node ? `<span>@${esc(s.node)}</span>` : ""}
+            </div>
+          </div>
+        `;
+        setupCardDrag(card, s.id);
+        el.nodesLayer.appendChild(card);
+      }
+
+      renderEdges();
+    }
+
+    function renderOverviewCanvas() {
+      const nodes = state.snap.nodes || [];
+      const posMap = currentPositions();
+      el.nodesLayer.innerHTML = "";
 
       if (nodes.length === 0) {
-        el.nodesLayer.innerHTML = "";
         el.edgesSvg.querySelectorAll("path.edge-path").forEach((p) => p.remove());
+        el.edgeLabelsLayer.innerHTML = "";
         el.emptyCanvas.style.display = "flex";
-        el.emptyCanvas.innerHTML = `<div><h3>No nodes in <code>.loom/nodes/</code></h3><p>Add nodes with <code>loom add</code> or inspect Risks on the right.</p></div>`;
+        el.emptyCanvas.innerHTML = `<div><h3>No architecture nodes in <code>.loom/nodes/</code></h3><p>Create nodes with <code>loom add</code> or map flows with <code>loom graph init</code>.</p></div>`;
         return;
       }
       el.emptyCanvas.style.display = "none";
 
-      el.nodesLayer.innerHTML = "";
       for (const n of nodes) {
-        const visible = nodeMatchesFilters(n);
-        const pos = state.positions[n.id] || { x: 0, y: 0 };
+        const visible =
+          state.activeKinds.has(n.kind) &&
+          itemMatchesSearch([n.id, n.title, n.summary, n.kind, ...(n.tags || []), ...(n.resolvedFiles || [])]);
+        const pos = posMap[n.id] || { x: 0, y: 0 };
         const card = document.createElement("div");
-        card.className = `node-card kind-${n.kind}${state.selectedNodeId === n.id ? " selected" : ""}${visible ? "" : " dimmed"}`;
-        card.dataset.id = n.id;
+        card.className = `node-card kind-${n.kind}${state.selectedId === n.id ? " selected" : ""}${visible ? "" : " dimmed"}`;
         card.style.left = `${pos.x}px`;
         card.style.top = `${pos.y}px`;
-
-        const fileCount = (n.resolvedFiles || []).length;
-        const loc = n.signals?.lineCount || 0;
-        const reqCount = (n.requirements || []).length;
-        const title = n.title || n.id.split("/").pop();
 
         card.innerHTML = `
           <div class="node-accent"></div>
@@ -833,17 +1187,16 @@
               <span class="kind-badge">${esc(n.kind)}</span>
               ${n.riskCount > 0 ? `<span class="risk-dot">${n.riskCount} risk${n.riskCount > 1 ? "s" : ""}</span>` : ""}
             </div>
-            <div class="node-title">${esc(title)}</div>
+            <div class="node-title">${esc(n.title || n.id.split("/").pop())}</div>
             <div class="node-id">${esc(n.id)}</div>
             ${n.summary ? `<div class="node-summary">${esc(n.summary)}</div>` : ""}
             <div class="node-meta">
-              <span>${fileCount}f</span>
-              <span>${loc}L</span>
-              <span>${reqCount} req</span>
+              <span>${(n.resolvedFiles || []).length}f</span>
+              <span>${n.signals?.lineCount || 0}L</span>
+              <span>${(n.requirements || []).length} req</span>
             </div>
           </div>
         `;
-
         setupCardDrag(card, n.id);
         el.nodesLayer.appendChild(card);
       }
@@ -854,11 +1207,58 @@
     function renderEdges() {
       if (!state.snap) return;
       el.edgesSvg.querySelectorAll("path.edge-path").forEach((p) => p.remove());
+      el.edgeLabelsLayer.innerHTML = "";
 
-      for (const e of state.snap.edges) {
+      const posMap = currentPositions();
+
+      if (state.viewMode === "flow") {
+        const fl = activeFlow();
+        if (!fl) return;
+        for (const s of fl.steps || []) {
+          const p1 = posMap[s.id];
+          if (!p1) continue;
+          for (const nxt of s.next || []) {
+            const p2 = posMap[nxt.to];
+            if (!p2) continue;
+            const branch = nxt.branch || "";
+            const x1 = p1.x + CARD_W;
+            const y1 = p1.y + CARD_H / 2;
+            const x2 = p2.x;
+            const y2 = p2.y + CARD_H / 2;
+            const dx = Math.max(56, Math.abs(x2 - x1) * 0.45);
+            const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            const isConn = state.selectedId && (s.id === state.selectedId || nxt.to === state.selectedId);
+            const dimmed = state.selectedId && !isConn;
+            path.setAttribute("d", d);
+            path.setAttribute(
+              "class",
+              `edge-path branch-${branch}${isConn ? " highlight" : ""}${dimmed ? " dimmed" : ""}`
+            );
+            path.setAttribute(
+              "marker-end",
+              branch === "error" ? "url(#arrow-error)" : branch === "cond" ? "url(#arrow-cond)" : "url(#arrow-calls)"
+            );
+            el.edgesSvg.appendChild(path);
+
+            if (nxt.label) {
+              const lbl = document.createElement("div");
+              lbl.className = `edge-label-pill branch-${branch}`;
+              lbl.textContent = nxt.label;
+              lbl.style.left = `${(x1 + x2) / 2}px`;
+              lbl.style.top = `${(y1 + y2) / 2}px`;
+              el.edgeLabelsLayer.appendChild(lbl);
+            }
+          }
+        }
+        return;
+      }
+
+      for (const e of state.snap.edges || []) {
         if (!state.activeEdges.has(e.type)) continue;
-        const p1 = state.positions[e.from];
-        const p2 = state.positions[e.to];
+        const p1 = posMap[e.from];
+        const p2 = posMap[e.to];
         if (!p1 || !p2) continue;
 
         const x1 = p1.x + CARD_W;
@@ -869,38 +1269,32 @@
         const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        const isConnected =
-          state.selectedNodeId &&
-          (e.from === state.selectedNodeId || e.to === state.selectedNodeId);
-        const dimmed = state.selectedNodeId && !isConnected;
+        const isConn = state.selectedId && (e.from === state.selectedId || e.to === state.selectedId);
+        const dimmed = state.selectedId && !isConn;
         path.setAttribute("d", d);
         path.setAttribute(
           "class",
-          `edge-path ${e.type}${e.missing ? " missing" : ""}${isConnected ? " highlight" : ""}${dimmed ? " dimmed" : ""}`
+          `edge-path ${e.type}${e.missing ? " missing" : ""}${isConn ? " highlight" : ""}${dimmed ? " dimmed" : ""}`
         );
-        if (e.missing) {
-          path.setAttribute("marker-end", "url(#arrow-missing)");
-        } else if (e.type === "calls") {
-          path.setAttribute("marker-end", "url(#arrow-calls)");
-        } else if (e.type === "depends_on") {
-          path.setAttribute("marker-end", "url(#arrow-depends)");
-        }
+        if (e.missing) path.setAttribute("marker-end", "url(#arrow-error)");
+        else if (e.type === "calls") path.setAttribute("marker-end", "url(#arrow-calls)");
+        else if (e.type === "depends_on") path.setAttribute("marker-end", "url(#arrow-depends)");
         el.edgesSvg.appendChild(path);
       }
     }
 
     let activeCardDrag = null;
-
-    function setupCardDrag(card, nodeId) {
+    function setupCardDrag(card, itemId) {
       card.addEventListener("mousedown", (ev) => {
         if (ev.button !== 0) return;
         ev.stopPropagation();
+        const posMap = currentPositions();
         activeCardDrag = {
-          nodeId,
+          itemId,
           card,
           moved: false,
           startClient: { x: ev.clientX, y: ev.clientY },
-          startPos: { ...(state.positions[nodeId] || { x: 0, y: 0 }) },
+          startPos: { ...(posMap[itemId] || { x: 0, y: 0 }) },
         };
       });
     }
@@ -910,8 +1304,9 @@
       const dx = (ev.clientX - activeCardDrag.startClient.x) / state.zoom;
       const dy = (ev.clientY - activeCardDrag.startClient.y) / state.zoom;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) activeCardDrag.moved = true;
+      const posMap = currentPositions();
       const next = { x: activeCardDrag.startPos.x + dx, y: activeCardDrag.startPos.y + dy };
-      state.positions[activeCardDrag.nodeId] = next;
+      posMap[activeCardDrag.itemId] = next;
       activeCardDrag.card.style.left = `${next.x}px`;
       activeCardDrag.card.style.top = `${next.y}px`;
       renderEdges();
@@ -919,37 +1314,86 @@
 
     window.addEventListener("mouseup", () => {
       if (!activeCardDrag) return;
-      const { moved, nodeId } = activeCardDrag;
+      const { moved, itemId } = activeCardDrag;
       activeCardDrag = null;
-      if (!moved) {
-        selectNode(nodeId);
-      }
+      if (!moved) selectItem(itemId);
     });
 
-    function selectNode(nodeId, center = false) {
-      state.selectedNodeId = nodeId;
-      state.activeTab = "node";
-      state.previewFile = null;
+    function selectItem(itemId, center = false) {
+      state.selectedId = itemId;
+      state.activeTab = "inspector";
       state.previewData = null;
+      state.previewHighlight = null;
       syncTabButtons();
       renderCanvas();
+
+      if (state.viewMode === "flow") {
+        const fl = activeFlow();
+        const step = fl?.steps?.find((s) => s.id === itemId);
+        if (step?.file) {
+          loadFilePreview(step.file, parseLineRange(step.lines));
+        }
+      }
       renderDrawer();
 
-      if (center && state.positions[nodeId]) {
-        const rect = el.canvasWrap.getBoundingClientRect();
-        const pos = state.positions[nodeId];
-        state.pan.x = rect.width / 2 - (pos.x + CARD_W / 2) * state.zoom;
-        state.pan.y = rect.height / 2 - (pos.y + CARD_H / 2) * state.zoom;
-        applyTransform();
+      if (center) centerOnItem(itemId);
+    }
+
+    function centerOnItem(itemId) {
+      const p = currentPositions()[itemId];
+      if (!p) return;
+      const rect = el.canvasWrap.getBoundingClientRect();
+      state.pan.x = rect.width / 2 - (p.x + CARD_W / 2) * state.zoom;
+      state.pan.y = rect.height / 2 - (p.y + CARD_H / 2) * state.zoom;
+      applyTransform();
+    }
+
+    function switchToFlow(flowId, stepId = null) {
+      state.viewMode = "flow";
+      state.activeFlowId = flowId;
+      state.selectedId = stepId;
+      state.previewData = null;
+      state.previewHighlight = null;
+      const fl = activeFlow();
+      if (fl) computeFlowLayout(fl, false);
+      renderSidebar();
+      renderCanvas();
+      fitCanvas();
+      if (stepId) {
+        selectItem(stepId, true);
+      } else {
+        renderDrawer();
+      }
+    }
+
+    function switchToOverview(nodeId = null) {
+      state.viewMode = "overview";
+      state.selectedId = nodeId;
+      state.previewData = null;
+      state.previewHighlight = null;
+      if (state.snap) computeOverviewLayout(state.snap.nodes || [], false);
+      renderSidebar();
+      renderCanvas();
+      fitCanvas();
+      if (nodeId) {
+        selectItem(nodeId, true);
+      } else {
+        renderDrawer();
       }
     }
 
     function fitCanvas() {
-      if (!state.snap || state.snap.nodes.length === 0) return;
+      const posMap = currentPositions();
+      const keys =
+        state.viewMode === "flow"
+          ? (activeFlow()?.steps || []).map((s) => s.id)
+          : (state.snap?.nodes || []).map((n) => n.id);
+      if (keys.length === 0) return;
+
       const rect = el.canvasWrap.getBoundingClientRect();
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      for (const n of state.snap.nodes) {
-        const p = state.positions[n.id];
+      for (const k of keys) {
+        const p = posMap[k];
         if (!p) continue;
         minX = Math.min(minX, p.x);
         minY = Math.min(minY, p.y);
@@ -957,10 +1401,10 @@
         maxY = Math.max(maxY, p.y + CARD_H);
       }
       if (!isFinite(minX)) return;
-      const pad = 60;
+      const pad = 70;
       const w = Math.max(1, maxX - minX);
       const h = Math.max(1, maxY - minY);
-      state.zoom = Math.min(1.15, Math.max(0.35, Math.min((rect.width - pad * 2) / w, (rect.height - pad * 2) / h)));
+      state.zoom = Math.min(1.1, Math.max(0.35, Math.min((rect.width - pad * 2) / w, (rect.height - pad * 2) / h)));
       state.pan.x = (rect.width - w * state.zoom) / 2 - minX * state.zoom;
       state.pan.y = (rect.height - h * state.zoom) / 2 - minY * state.zoom;
       applyTransform();
@@ -974,26 +1418,174 @@
 
     function renderDrawer() {
       if (!state.snap) return;
-      if (state.activeTab === "node") renderNodeTab();
-      else if (state.activeTab === "risks") renderRisksTab();
-      else renderReqsTab();
+      if (state.activeTab === "inspector") {
+        if (state.viewMode === "flow") renderStepInspector();
+        else renderNodeInspector();
+      } else if (state.activeTab === "risks") {
+        renderRisksTab();
+      } else {
+        renderReqsTab();
+      }
     }
 
-    function renderNodeTab() {
-      const n = state.snap.nodes.find((x) => x.id === state.selectedNodeId);
+    function parseLineRange(str) {
+      if (!str) return null;
+      const m = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(str.trim());
+      if (!m) return null;
+      const start = Number(m[1]);
+      const end = m[2] ? Number(m[2]) : start;
+      return { start, end };
+    }
+
+    function renderCodeBlock(data, hlRange) {
+      if (!data) return "";
+      const lines = (data.content || "").split("\n");
+      const htmlLines = lines
+        .map((line, idx) => {
+          const ln = idx + 1;
+          const isHl = hlRange && ln >= hlRange.start && ln <= hlRange.end;
+          return `<div class="code-line${isHl ? " hl" : ""}" data-ln="${ln}"><span class="code-ln">${ln}</span><span>${esc(line)}</span></div>`;
+        })
+        .join("");
+      return `
+        <div style="margin-top:8px;">
+          <div style="font-family:var(--mono);font-size:11px;color:var(--component);margin-bottom:4px;">
+            ${esc(data.path)} (${data.lines} lines${hlRange ? ` · highlighted ${hlRange.start}-${hlRange.end}` : ""}${data.truncated ? ", truncated" : ""})
+          </div>
+          <div class="code-view" id="codePreviewBox">${htmlLines}</div>
+        </div>
+      `;
+    }
+
+    function scrollCodeToHighlight() {
+      const box = document.getElementById("codePreviewBox");
+      if (!box) return;
+      const hl = box.querySelector(".code-line.hl");
+      if (hl) {
+        box.scrollTop = Math.max(0, hl.offsetTop - box.offsetTop - 40);
+      }
+    }
+
+    function renderStepInspector() {
+      const fl = activeFlow();
+      const s = fl?.steps?.find((x) => x.id === state.selectedId);
+      if (!fl || !s) {
+        el.drawerContent.innerHTML = `<div class="card">
+          <strong>${fl ? esc(fl.title || fl.id) : "Flow Inspector"}</strong>
+          <p style="color:var(--text-muted);margin:6px 0 0;">${fl?.summary ? esc(fl.summary) : "Click any step on the canvas to inspect its inputs, outputs, live source lines, and semantic risks."}</p>
+        </div>`;
+        return;
+      }
+
+      const loc = s.file ? (s.lines ? `${s.file}:${s.lines}` : s.file) : "no file anchored";
+      const stepRisks = state.snap.risks.filter((r) => r.flowId === fl.id && r.stepId === s.id);
+
+      el.drawerContent.innerHTML = `
+        <div class="section">
+          <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="kind-badge step-${esc(s.kind)}">${esc(s.kind)}</span>
+              <span style="font-family:var(--mono);font-size:10.5px;color:var(--text-dim);">${esc(fl.id)} / ${esc(s.id)}</span>
+            </div>
+            <h3 style="margin:8px 0 2px;font-size:16px;">${esc(s.label || s.id)}</h3>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--component);">${esc(loc)}</div>
+            ${s.summary ? `<p style="margin:8px 0 0;color:var(--text-muted);line-height:1.45;">${esc(s.summary)}</p>` : ""}
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Step Data (I/O)</div>
+          <div class="card">
+            <div style="font-size:11px;color:var(--text-dim);margin-bottom:4px;">Inputs</div>
+            <div class="chip-list">${(s.inputs || []).length ? s.inputs.map((x) => `<span class="chip static">${esc(x)}</span>`).join("") : '<span style="color:var(--text-dim)">None</span>'}</div>
+            <div style="font-size:11px;color:var(--text-dim);margin:8px 0 4px;">Outputs</div>
+            <div class="chip-list">${(s.outputs || []).length ? s.outputs.map((x) => `<span class="chip static">${esc(x)}</span>`).join("") : '<span style="color:var(--text-dim)">None</span>'}</div>
+          </div>
+        </div>
+
+        ${s.node ? `
+          <div class="section">
+            <div class="section-title">Architecture Node</div>
+            <button class="chip" id="jumpToArchNodeBtn">${esc(s.node)} (Open in Overview)</button>
+          </div>` : ""}
+
+        <div class="section">
+          <div class="section-title">Transitions</div>
+          <div class="card">
+            <div class="chip-list">
+              ${(s.next || []).length === 0
+                ? '<span style="color:var(--text-dim)">Terminal step</span>'
+                : s.next.map((nxt) => `<button class="chip" data-step-jump="${esc(nxt.to)}">${nxt.branch ? `[${esc(nxt.branch)}] ` : ""}${esc(nxt.to)}${nxt.label ? ` (${esc(nxt.label)})` : ""}</button>`).join("")}
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Source Code</div>
+          ${s.file
+            ? state.previewData
+              ? renderCodeBlock(state.previewData, state.previewHighlight)
+              : '<div class="card" style="color:var(--text-muted)">Loading file...</div>'
+            : '<div class="card" style="color:var(--text-muted)">No source file attached to this step.</div>'}
+        </div>
+
+        <div class="section">
+          <div class="section-title">Send to Agent</div>
+          ${stepRisks
+            .map((r) => `<div class="card risk-card sev-${esc(r.severity)}">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <span class="sev-tag">${esc(r.severity)}</span>
+                <button class="btn" data-copy-prompt="${esc(r.agentPrompt)}">Copy Fix Prompt</button>
+              </div>
+              <div style="font-size:12px;">${esc(r.detail)}</div>
+            </div>`)
+            .join("")}
+          <div class="card agent-box">
+            <textarea id="agentInstruction" placeholder="Ask agent to change this step (e.g. enforce auth, handle duplicate error)..."></textarea>
+            <button class="btn btn-primary" id="copyStepPromptBtn" style="width:100%;">Copy Surgical Step Prompt</button>
+          </div>
+        </div>
+      `;
+
+      const archBtn = document.getElementById("jumpToArchNodeBtn");
+      if (archBtn) {
+        archBtn.addEventListener("click", () => switchToOverview(s.node));
+      }
+      el.drawerContent.querySelectorAll("[data-step-jump]").forEach((btn) => {
+        btn.addEventListener("click", () => selectItem(btn.dataset.stepJump, true));
+      });
+      el.drawerContent.querySelectorAll("[data-copy-prompt]").forEach((btn) => {
+        btn.addEventListener("click", () => copyText(btn.dataset.copyPrompt));
+      });
+      document.getElementById("copyStepPromptBtn").addEventListener("click", () => {
+        const instr = document.getElementById("agentInstruction").value.trim() || "Review and improve this flow step.";
+        const prompt = [
+          `In Loom flow \`${fl.id}\` (${fl.path}), step \`${s.id}\` (\`${s.label}\`):`,
+          `- Location: ${loc}`,
+          `- Inputs: ${(s.inputs || []).join(", ") || "(none)"}`,
+          `- Outputs: ${(s.outputs || []).join(", ") || "(none)"}`,
+          `- Task: ${instr}`,
+          `Update ${fl.path} if steps/lines changed and finish with \`loom graph seal ${fl.id}\` and \`loom check\`.`,
+        ].join("\n");
+        copyText(prompt);
+      });
+
+      scrollCodeToHighlight();
+    }
+
+    function renderNodeInspector() {
+      const n = (state.snap.nodes || []).find((x) => x.id === state.selectedId);
       if (!n) {
         el.drawerContent.innerHTML = `<div class="card">
-          <strong>Select a node on the canvas</strong>
-          <p style="color:var(--text-muted);margin:6px 0 0;">Inspect extracted code data (routes, models, externals), linked requirements, live file previews, and send surgical fix prompts to your coding agent.</p>
+          <strong>Architecture Overview</strong>
+          <p style="color:var(--text-muted);margin:6px 0 0;">Select any node to inspect extracted code signals, linked requirements, live file previews, or switch to a focused Flow on the left.</p>
         </div>`;
         return;
       }
 
       const nodeRisks = state.snap.risks.filter((r) => r.nodeId === n.id);
       const reqMap = new Map(state.snap.requirements.map((r) => [r.id, r]));
-
-      const connChip = (id, label) =>
-        `<button class="chip" data-jump="${esc(id)}">${esc(label)}: ${esc(id)}</button>`;
+      const connChip = (id, label) => `<button class="chip" data-jump="${esc(id)}">${esc(label)}: ${esc(id)}</button>`;
 
       const incomingHtml = [
         ...(n.callers || []).map((id) => connChip(id, "caller")),
@@ -1017,7 +1609,6 @@
             <h3 style="margin:8px 0 2px;font-size:16px;">${esc(n.title || n.id)}</h3>
             <div style="font-family:var(--mono);font-size:11px;color:var(--text-dim);">${esc(n.id)}</div>
             ${n.summary ? `<p style="margin:8px 0 0;color:var(--text-muted);line-height:1.45;">${esc(n.summary)}</p>` : ""}
-            ${n.body ? `<pre class="code-view" style="margin-top:8px;max-height:130px;white-space:pre-wrap;">${esc(n.body)}</pre>` : ""}
           </div>
         </div>
 
@@ -1029,7 +1620,7 @@
           </div>
           ${renderSignalGroup("Routes / Commands", n.signals?.routes)}
           ${renderSignalGroup("Models / Types / Tables", n.signals?.models)}
-          ${renderSignalGroup("External Signals", n.signals?.Externals || n.signals?.externals)}
+          ${renderSignalGroup("External Signals", n.signals?.externals)}
         </div>
 
         <div class="section">
@@ -1061,14 +1652,8 @@
           <div class="section-title">Files & Live Code Preview</div>
           ${(n.resolvedFiles || []).length === 0
             ? '<div class="card" style="color:var(--text-muted)">No matching files on disk.</div>'
-            : n.resolvedFiles
-                .map((f) => `<div class="file-row" data-file="${esc(f)}"><span>${esc(f)}</span><span>View</span></div>`)
-                .join("")}
-          ${state.previewData ? `
-            <div style="margin-top:8px;">
-              <div style="font-family:var(--mono);font-size:11px;color:var(--component);margin-bottom:4px;">${esc(state.previewData.path)} (${state.previewData.lines} lines${state.previewData.truncated ? ", truncated" : ""})</div>
-              <pre class="code-view">${esc(state.previewData.content)}</pre>
-            </div>` : ""}
+            : n.resolvedFiles.map((f) => `<div class="file-row" data-file="${esc(f)}"><span>${esc(f)}</span><span>View</span></div>`).join("")}
+          ${state.previewData ? renderCodeBlock(state.previewData, null) : ""}
         </div>
 
         <div class="section">
@@ -1083,36 +1668,33 @@
             </div>`)
             .join("")}
           <div class="card agent-box">
-            <textarea id="agentInstruction" placeholder="Ask agent to change this node (e.g. add rate limiting, require auth)..."></textarea>
-            <button class="btn btn-primary" id="copyCustomPromptBtn" style="width:100%;">Copy Surgical Agent Prompt</button>
+            <textarea id="agentInstruction" placeholder="Ask agent to change this node..."></textarea>
+            <button class="btn btn-primary" id="copyCustomPromptBtn" style="width:100%;">Copy Surgical Node Prompt</button>
           </div>
         </div>
       `;
 
       el.drawerContent.querySelectorAll("[data-jump]").forEach((btn) => {
-        btn.addEventListener("click", () => selectNode(btn.dataset.jump, true));
+        btn.addEventListener("click", () => selectItem(btn.dataset.jump, true));
       });
       el.drawerContent.querySelectorAll("[data-file]").forEach((row) => {
-        row.addEventListener("click", () => loadFilePreview(row.dataset.file));
+        row.addEventListener("click", () => loadFilePreview(row.dataset.file, null));
       });
       el.drawerContent.querySelectorAll("[data-copy-prompt]").forEach((btn) => {
         btn.addEventListener("click", () => copyText(btn.dataset.copyPrompt));
       });
-      const customBtn = document.getElementById("copyCustomPromptBtn");
-      if (customBtn) {
-        customBtn.addEventListener("click", () => {
-          const instr = document.getElementById("agentInstruction").value.trim() || "Review and improve this node.";
-          const prompt = [
-            `Inspect Loom node \`${n.id}\` (\`${n.kind}\`):`,
-            `- Run \`loom show ${n.id}\``,
-            `- Files: ${(n.resolvedFiles || []).join(", ") || "(none)"}`,
-            `- Requirements: ${(n.requirements || []).join(", ") || "(none)"}`,
-            `- Task: ${instr}`,
-            `After editing, update .loom if structure changed and run \`loom check\`.`,
-          ].join("\n");
-          copyText(prompt);
-        });
-      }
+      document.getElementById("copyCustomPromptBtn").addEventListener("click", () => {
+        const instr = document.getElementById("agentInstruction").value.trim() || "Review and improve this node.";
+        const prompt = [
+          `Inspect Loom node \`${n.id}\` (\`${n.kind}\`):`,
+          `- Run \`loom show ${n.id}\``,
+          `- Files: ${(n.resolvedFiles || []).join(", ") || "(none)"}`,
+          `- Requirements: ${(n.requirements || []).join(", ") || "(none)"}`,
+          `- Task: ${instr}`,
+          `After editing, update .loom if structure changed and run \`loom check\`.`,
+        ].join("\n");
+        copyText(prompt);
+      });
     }
 
     function renderSignalGroup(title, items) {
@@ -1123,7 +1705,7 @@
       </div>`;
     }
 
-    async function loadFilePreview(relPath) {
+    async function loadFilePreview(relPath, hlRange) {
       try {
         const res = await fetch(`/api/file?path=${encodeURIComponent(relPath)}`);
         const data = await res.json();
@@ -1131,10 +1713,10 @@
           showToast(data.error || "Failed to load file");
           return;
         }
-        state.previewFile = relPath;
         state.previewData = data;
-        renderNodeTab();
-      } catch (err) {
+        state.previewHighlight = hlRange;
+        renderDrawer();
+      } catch {
         showToast("Error loading file preview");
       }
     }
@@ -1171,12 +1753,12 @@
           ${filtered.length === 0
             ? '<div class="card" style="color:var(--module)">No risks in this filter.</div>'
             : filtered
-                .map((r) => `<div class="card risk-card sev-${esc(r.severity)}">
+                .map((r, idx) => `<div class="card risk-card sev-${esc(r.severity)}">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
                     <span class="sev-tag">${esc(r.severity)} · ${esc(r.category)}</span>
                     <div style="display:flex;gap:4px;">
-                      ${r.nodeId ? `<button class="btn" data-focus-node="${esc(r.nodeId)}">Focus</button>` : ""}
-                      <button class="btn" data-copy-risk="${esc(r.agentPrompt)}">Copy Fix Prompt</button>
+                      ${r.flowId || r.nodeId ? `<button class="btn" data-focus-idx="${idx}">Focus</button>` : ""}
+                      <button class="btn" data-copy-idx="${idx}">Copy Fix Prompt</button>
                     </div>
                   </div>
                   <div style="font-weight:600;margin-bottom:3px;">${esc(r.title)}</div>
@@ -1192,16 +1774,24 @@
           renderRisksTab();
         });
       });
-      el.drawerContent.querySelectorAll("[data-focus-node]").forEach((btn) => {
-        btn.addEventListener("click", () => selectNode(btn.dataset.focusNode, true));
+      el.drawerContent.querySelectorAll("[data-focus-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const r = filtered[Number(btn.dataset.focusIdx)];
+          if (!r) return;
+          if (r.flowId) switchToFlow(r.flowId, r.stepId || null);
+          else if (r.nodeId) switchToOverview(r.nodeId);
+        });
       });
-      el.drawerContent.querySelectorAll("[data-copy-risk]").forEach((btn) => {
-        btn.addEventListener("click", () => copyText(btn.dataset.copyRisk));
+      el.drawerContent.querySelectorAll("[data-copy-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const r = filtered[Number(btn.dataset.copyIdx)];
+          if (r) copyText(r.agentPrompt);
+        });
       });
     }
 
     function renderReqsTab() {
-      const reqs = state.snap.requirements;
+      const reqs = state.snap.requirements || [];
       if (reqs.length === 0) {
         el.drawerContent.innerHTML = `<div class="card" style="color:var(--text-muted)">No requirements in <code>.loom/requirements/</code>. Create one with <code>loom req new</code>.</div>`;
         return;
@@ -1223,7 +1813,7 @@
         .join("");
 
       el.drawerContent.querySelectorAll("[data-req-node]").forEach((btn) => {
-        btn.addEventListener("click", () => selectNode(btn.dataset.reqNode, true));
+        btn.addEventListener("click", () => switchToOverview(btn.dataset.reqNode));
       });
     }
 
@@ -1237,10 +1827,30 @@
       el.tabRisks.textContent = `Risks (${snap.summary.riskCount})`;
       el.tabReqs.textContent = `Reqs (${snap.summary.requirementCount})`;
 
-      computeAutoLayout(snap.nodes, snap.edges, false);
+      const flows = snap.flows || [];
       if (firstLoad) {
-        fitCanvas();
+        if (flows.length > 0) {
+          state.viewMode = "flow";
+          state.activeFlowId = flows[0].id;
+        } else {
+          state.viewMode = "overview";
+        }
+      } else if (state.viewMode === "flow" && !flows.some((f) => f.id === state.activeFlowId)) {
+        if (flows.length > 0) {
+          state.activeFlowId = flows[0].id;
+        } else {
+          state.viewMode = "overview";
+        }
       }
+
+      if (state.viewMode === "flow" && activeFlow()) {
+        computeFlowLayout(activeFlow(), false);
+      } else {
+        computeOverviewLayout(snap.nodes || [], false);
+      }
+
+      renderSidebar();
+      if (firstLoad) fitCanvas();
       renderCanvas();
       renderDrawer();
     }
@@ -1293,11 +1903,13 @@
     document.getElementById("fitBtn").addEventListener("click", fitCanvas);
     document.getElementById("layoutBtn").addEventListener("click", () => {
       if (!state.snap) return;
-      computeAutoLayout(state.snap.nodes, state.snap.edges, true);
+      if (state.viewMode === "flow" && activeFlow()) computeFlowLayout(activeFlow(), true);
+      else computeOverviewLayout(state.snap.nodes || [], true);
       fitCanvas();
       renderCanvas();
     });
 
+    el.overviewNavBtn.addEventListener("click", () => switchToOverview(null));
     el.searchInput.addEventListener("input", () => {
       state.search = el.searchInput.value.trim();
       renderCanvas();
@@ -1322,7 +1934,7 @@
       });
     });
 
-    initKindPills();
+    initToolbarFilters();
     loadGraph(true);
   </script>
 </body>

@@ -19,19 +19,22 @@ import (
 
 // Snapshot is the complete JSON payload returned by `loom graph --json` and `/api/graph`.
 type Snapshot struct {
-	ProjectName  string             `json:"projectName"`
-	Root         string             `json:"root"`
-	GeneratedAt  string             `json:"generatedAt"`
-	Summary      SnapshotSummary    `json:"summary"`
-	Nodes        []GraphNode        `json:"nodes"`
-	Edges        []GraphEdge        `json:"edges"`
-	Requirements []GraphRequirement `json:"requirements"`
-	Risks        []GraphRisk        `json:"risks"`
+	ProjectName  string               `json:"projectName"`
+	Root         string               `json:"root"`
+	GeneratedAt  string               `json:"generatedAt"`
+	Summary      SnapshotSummary      `json:"summary"`
+	Flows        []LoadedFlow         `json:"flows"`
+	Nodes        []GraphNode          `json:"nodes"`
+	Edges        []GraphEdge          `json:"edges"`
+	Requirements []GraphRequirement   `json:"requirements"`
+	Risks        []GraphRisk          `json:"risks"`
 	Uncovered    loom.UncoveredResult `json:"uncovered"`
 }
 
 // SnapshotSummary holds top-level counts for toolbar badges.
 type SnapshotSummary struct {
+	FlowCount        int `json:"flowCount"`
+	StaleFlowCount   int `json:"staleFlowCount"`
 	NodeCount        int `json:"nodeCount"`
 	EdgeCount        int `json:"edgeCount"`
 	RequirementCount int `json:"requirementCount"`
@@ -95,7 +98,9 @@ type GraphRequirement struct {
 type GraphRisk struct {
 	ID          string `json:"id"`
 	Severity    string `json:"severity"` // error | warn | info
-	Category    string `json:"category"` // check | uncovered | unanchored | broken_edge | orphan | no_reqs
+	Category    string `json:"category"` // check | uncovered | unanchored | broken_edge | orphan | no_reqs | stale_flow | flow_risk
+	FlowID      string `json:"flowId,omitempty"`
+	StepID      string `json:"stepId,omitempty"`
 	NodeID      string `json:"nodeId,omitempty"`
 	Path        string `json:"path,omitempty"`
 	Title       string `json:"title"`
@@ -110,7 +115,9 @@ const maxBytesPerFileSignalScan = 256 * 1024
 func BuildSnapshot(root string) (*Snapshot, error) {
 	p, loadIssues := loom.Load(root)
 	checkIssues := p.Check()
+	flows, flowIssues := LoadFlows(p.Root)
 	allIssues := append(loadIssues, checkIssues...)
+	allIssues = append(allIssues, flowIssues...)
 
 	uncovered, err := p.Uncovered(loom.UncoveredOptions{})
 	if err != nil {
@@ -181,7 +188,14 @@ func BuildSnapshot(root string) (*Snapshot, error) {
 		})
 	}
 
-	risks := buildRisks(allIssues, nodeByPath, nodes, incomingCount, uncovered)
+	risks := buildRisks(allIssues, nodeByPath, nodes, incomingCount, uncovered, flows)
+
+	staleFlows := 0
+	for _, fl := range flows {
+		if fl.Status != "fresh" {
+			staleFlows++
+		}
+	}
 
 	riskCountByNode := make(map[string]int)
 	errCount, warnCount, infoCount := 0, 0, 0
@@ -207,6 +221,8 @@ func BuildSnapshot(root string) (*Snapshot, error) {
 		Root:        p.Root,
 		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
 		Summary: SnapshotSummary{
+			FlowCount:        len(flows),
+			StaleFlowCount:   staleFlows,
 			NodeCount:        len(nodes),
 			EdgeCount:        len(edges),
 			RequirementCount: len(reqs),
@@ -217,6 +233,7 @@ func BuildSnapshot(root string) (*Snapshot, error) {
 			CoveredFiles:     uncovered.Covered,
 			TotalFiles:       uncovered.Total,
 		},
+		Flows:        flows,
 		Nodes:        nodes,
 		Edges:        edges,
 		Requirements: reqs,
@@ -231,6 +248,7 @@ func buildRisks(
 	nodes []GraphNode,
 	incomingCount map[string]int,
 	uncovered loom.UncoveredResult,
+	flows []LoadedFlow,
 ) []GraphRisk {
 	risks := make([]GraphRisk, 0)
 	seq := 0
@@ -333,6 +351,67 @@ func buildRisks(
 					n.ID,
 				),
 			})
+		}
+	}
+
+	for _, fl := range flows {
+		if fl.Status == "stale" || fl.Status == "unsealed" {
+			changed := append(append([]string{}, fl.StaleFiles...), fl.MissingFiles...)
+			detail := fmt.Sprintf("Flow %q is %s.", fl.ID, fl.Status)
+			if len(changed) > 0 {
+				detail = fmt.Sprintf("Flow %q is %s; changed/missing files: %s", fl.ID, fl.Status, strings.Join(changed, ", "))
+			}
+			prompt := fmt.Sprintf(
+				"Re-inspect changed files [%s] and update %s (steps, lines, inputs/outputs, risks), then run `loom graph seal %s`.",
+				strings.Join(changed, ", "),
+				fl.Path,
+				fl.ID,
+			)
+			if fl.Status == "unsealed" {
+				prompt = fmt.Sprintf("Verify %s matches the current source files and run `loom graph seal %s`.", fl.Path, fl.ID)
+			}
+			risks = append(risks, GraphRisk{
+				ID:          nextID("staleflow"),
+				Severity:    "warn",
+				Category:    "stale_flow",
+				FlowID:      fl.ID,
+				Path:        fl.Path,
+				Title:       fmt.Sprintf("[flow:%s] Flow map is %s", fl.ID, fl.Status),
+				Detail:      detail,
+				AgentPrompt: prompt,
+			})
+		}
+
+		for _, st := range fl.Steps {
+			for _, sr := range st.Risks {
+				loc := st.File
+				if st.Lines != "" && loc != "" {
+					loc += ":" + st.Lines
+				}
+				prompt := fmt.Sprintf(
+					"In flow `%s` (%s), step `%s` (%s) at `%s`: fix semantic risk: %s. After fixing, update %s if lines/steps changed and run `loom graph seal %s`.",
+					fl.ID,
+					fl.Path,
+					st.ID,
+					st.Label,
+					loc,
+					sr.Message,
+					fl.Path,
+					fl.ID,
+				)
+				risks = append(risks, GraphRisk{
+					ID:          nextID("flowrisk"),
+					Severity:    sr.Severity,
+					Category:    "flow_risk",
+					FlowID:      fl.ID,
+					StepID:      st.ID,
+					NodeID:      st.Node,
+					Path:        st.File,
+					Title:       fmt.Sprintf("[%s / %s] %s", fl.ID, st.Label, sr.Message),
+					Detail:      fmt.Sprintf("%s (%s)", sr.Message, loc),
+					AgentPrompt: prompt,
+				})
+			}
 		}
 	}
 
