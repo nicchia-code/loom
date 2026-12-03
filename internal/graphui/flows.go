@@ -58,6 +58,7 @@ type FlowTest struct {
 	Kind          string   `yaml:"kind" json:"kind"` // unit | integration | ui
 	Path          []string `yaml:"path" json:"path"`
 	File          string   `yaml:"file,omitempty" json:"file,omitempty"`
+	Cwd           string   `yaml:"cwd,omitempty" json:"cwd,omitempty"`
 	Command       string   `yaml:"command" json:"command"`
 	RequiresEnv   []string `yaml:"requires_env,omitempty" json:"requiresEnv"`
 	RequiresFiles []string `yaml:"requires_files,omitempty" json:"requiresFiles"`
@@ -504,6 +505,7 @@ func normalizeFlowSpec(spec *FlowSpec) {
 	for i := range spec.Tests {
 		t := &spec.Tests[i]
 		t.File = normalizeRelPath(t.File)
+		t.Cwd = normalizeRelPath(t.Cwd)
 		if t.Path == nil {
 			t.Path = []string{}
 		}
@@ -646,6 +648,16 @@ func validateFlowSpec(spec *FlowSpec, relPath string) []loom.Issue {
 				Path:     relPath,
 				Msg:      fmt.Sprintf("test %q is missing command", t.ID),
 			})
+		}
+		if t.Cwd != "" {
+			cleanCwd := filepath.Clean(filepath.FromSlash(t.Cwd))
+			if filepath.IsAbs(cleanCwd) || cleanCwd == ".." || strings.HasPrefix(cleanCwd, ".."+string(filepath.Separator)) {
+				issues = append(issues, loom.Issue{
+					Severity: loom.SevError,
+					Path:     relPath,
+					Msg:      fmt.Sprintf("test %q cwd %q must stay within project root", t.ID, t.Cwd),
+				})
+			}
 		}
 		if len(t.Path) == 0 {
 			issues = append(issues, loom.Issue{

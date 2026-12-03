@@ -262,3 +262,87 @@ tests:
 		t.Fatalf("unexpected event sequence:\n got: %v\nwant: %v", seq, wantSeq)
 	}
 }
+
+func TestPreflightMissingPackagesCwdAndEnvLocal(t *testing.T) {
+	root := setupFixtureProject(t)
+	if _, err := InitFlowsContext(root, "en"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify .env.local precedence: .env < .env.local < .env.test
+	if err := os.WriteFile(filepath.Join(root, ".env"), []byte("APP_TOKEN=from_env\nLOCAL_ONLY=hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".env.local"), []byte("APP_TOKEN=from_env_local\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	envMap, loaded := LoadTestEnv(root)
+	if len(loaded) != 2 || envMap["APP_TOKEN"] != "from_env_local" || envMap["LOCAL_ONLY"] != "hello" {
+		t.Fatalf("unexpected .env.local precedence: loaded=%v env=%v", loaded, envMap)
+	}
+
+	e2eFile := filepath.Join(root, "frontend", "tests", "e2e.spec.ts")
+	if err := os.MkdirAll(filepath.Dir(e2eFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(e2eFile, []byte("import { test } from '@playwright/test';\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	flowYAML := `id: ui-login
+title: Login UI
+steps:
+  - id: entry
+    kind: trigger
+    label: Open Login
+    file: frontend/tests/e2e.spec.ts
+tests:
+  - id: ui-happy
+    name: Submits login form
+    kind: ui
+    path: [entry]
+    file: frontend/tests/e2e.spec.ts
+    cwd: frontend
+    command: "true"
+`
+	if err := os.WriteFile(filepath.Join(root, ".loom", "flows", "ui-login.yaml"), []byte(flowYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Without node_modules/@playwright/test installed -> blocked in both dry-run and run
+	dryRes, err := RunFlowTests(context.Background(), root, RunTestsOptions{DryRun: true})
+	if err != nil {
+		t.Fatalf("RunFlowTests dry-run: %v", err)
+	}
+	if dryRes.Blocked != 1 || len(dryRes.Preview) != 1 || !dryRes.Preview[0].Blocked {
+		t.Fatalf("expected 1 blocked preview item, got %+v", dryRes)
+	}
+	if !strings.Contains(strings.Join(dryRes.Preview[0].BlockedReasons, ";"), "missing package: @playwright/test") {
+		t.Fatalf("expected missing package reason, got %v", dryRes.Preview[0].BlockedReasons)
+	}
+
+	runRes, err := RunFlowTests(context.Background(), root, RunTestsOptions{})
+	if err != nil {
+		t.Fatalf("RunFlowTests: %v", err)
+	}
+	if runRes.Blocked != 1 || runRes.Failed != 0 || runRes.Passed != 0 {
+		t.Fatalf("expected 1 blocked / 0 failed when @playwright/test is missing, got %+v", runRes)
+	}
+
+	// Now install frontend/node_modules/@playwright/test -> passes preflight and runs inside cwd=frontend
+	pwPkg := filepath.Join(root, "frontend", "node_modules", "@playwright", "test", "package.json")
+	if err := os.MkdirAll(filepath.Dir(pwPkg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pwPkg, []byte(`{"name":"@playwright/test"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	passRes, err := RunFlowTests(context.Background(), root, RunTestsOptions{})
+	if err != nil {
+		t.Fatalf("RunFlowTests after install: %v", err)
+	}
+	if passRes.Passed != 1 || passRes.Blocked != 0 || passRes.Failed != 0 {
+		t.Fatalf("expected 1 pass after installing @playwright/test, got %+v", passRes)
+	}
+}

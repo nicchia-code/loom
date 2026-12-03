@@ -112,27 +112,32 @@ Only when the user asks to generate or link automated tests for the flows, follo
 
 ### 7.1 Interview & align BEFORE writing any test code (mandatory)
 
-Inspect every enumerated happy and unhappy path in `.loom/flows/*.yaml` (via `loom graph --json`) and identify all inputs, documents, external services, and environments needed. Then **ask the user before writing tests** (using your harness's interactive question tool such as `ask_question` / `AskUserQuestion` when available, or a concise plain-text interview):
+Inspect every enumerated happy and unhappy path in `.loom/flows/*.yaml` (via `loom graph --json`) and identify all inputs, documents, external services, and environments needed. **First inspect installed toolchain & dependencies** (`package.json` in root/workspaces, `pyproject.toml`, `go.mod`, lockfiles) to see which test runners and libraries already exist. **Ask the user before writing tests** (using your harness's interactive question tool such as `ask_question` / `AskUserQuestion` when available, or a concise plain-text interview):
 
-1. **Documents & file fixtures** (PDF, CSV, XLSX, images, uploads, structured payloads):
+1. **Toolchain & missing dependencies** (`@playwright/test`, `vitest`, `jest`, `pytest`, `supertest`):
+   - **Never** import packages or invoke runners that are not installed in the project without installing or confirming first.
+   - If UI/E2E or integration tests require missing devDependencies (e.g. `@playwright/test`), ask whether to install them (e.g. `npm i -D @playwright/test && npx playwright install chromium` or `bun add -d @playwright/test`) or skip/defer those tests.
+   - In monorepos, set `cwd:` on test entries (e.g. `cwd: apps/web`) where the sub-project's `node_modules` / config lives.
+2. **Documents & file fixtures** (PDF, CSV, XLSX, images, uploads, structured payloads):
    - Ask whether the user wants to provide real sample documents (placed in e.g. `testdata/` and declared via `requires_files:`) or have synthetic fixtures generated.
    - Propose and confirm **realistic unhappy-path mutations**: corrupted/truncated bytes, empty 0-byte file, wrong MIME/extension, oversized file, malformed columns, or missing required fields.
-2. **External APIs & secrets**:
-   - Ask which `external` steps should use deterministic mocks/stubs by default vs. live sandbox calls gated by `requires_env:` (values stored only in unversioned `.env.test.local` / `.env.test` / `.env`).
-3. **Database & Auth setup**:
+3. **External APIs & secrets**:
+   - Ask which `external` steps should use deterministic mocks/stubs by default vs. live sandbox calls gated by `requires_env:` (values stored only in unversioned `.env.test.local` / `.env.test` / `.env.local` / `.env`, all loaded automatically).
+4. **Database & Auth setup**:
    - Confirm how DB/auth should run in tests (local test DB, isolated schema/rollback, or mock/stub) and which user roles/permissions must be exercised.
-4. **UI / E2E tests**:
+5. **UI / E2E tests**:
    - Confirm which flows need browser E2E tests (e.g. Playwright), the local `requires_url` / `webServer` startup command, and resilient selectors (`getByRole`, `getByLabel`, `data-testid`).
 
-Present one concise **Test Plan** (paths covered + fixture/mutation strategy + mocks vs. `.env` keys) and wait for confirmation before writing test files.
+Present one concise **Test Plan** (paths covered + installed/needed dependencies + fixture/mutation strategy + mocks vs. `.env` keys) and wait for confirmation before writing test files.
 
 ### 7.2 Generate realistic fixtures & tests (happy + unhappy + UI)
 
+- **Smoke-check 1 test first**: before generating a large batch of tests, run the command on **1 test** (e.g. `loom graph seal` + `loom graph test <single-flow>`) to confirm the runner resolves all imports and modules cleanly with zero missing-package errors.
 - Cover **every** enumerated happy and unhappy path — do not skip unhappy branches or fake them with trivial always-passing assertions.
 - For document/file unhappy paths, use **real mutated/corrupted fixtures** (e.g. truncated/corrupted PDF bytes, malformed CSV, empty upload, wrong MIME) derived from the agreed sample or synthetic baseline.
-- **`unit` / `integration`**: API handlers, validation, auth, and DB writes (using project runner: `bun test`, `vitest`, `go test`, `pytest`).
-- **`ui`**: Real browser end-to-end tests (e.g. Playwright) for frontend `ui` flows, covering both happy user journeys (rendering, form submit, navigation, visible state updates) and unhappy UI states (inline validation messages, failed request error banners, auth redirects), using resilient selectors (`getByRole`, `getByLabel`, `data-testid`) and `requires_url` / `webServer`.
-- **Secrets & Fixtures**: **Never** write secrets into `.loom/`. List only variable names in `requires_env: [STRIPE_TEST_KEY]` and fixture paths in `requires_files: [testdata/sample.pdf]`.
+- **`unit` / `integration`**: API handlers, validation, auth, and DB writes (using the project's actually installed runner: `bun test`, `vitest`, `go test`, `pytest`, etc.).
+- **`ui`**: Real browser end-to-end tests (e.g. Playwright, once `@playwright/test` is confirmed installed) for frontend `ui` flows, covering both happy user journeys (rendering, form submit, navigation, visible state updates) and unhappy UI states (inline validation messages, failed request error banners, auth redirects), using resilient selectors (`getByRole`, `getByLabel`, `data-testid`) and `requires_url` / `webServer`.
+- **Secrets & Fixtures**: **Never** write secrets into `.loom/`. List only variable names in `requires_env: [STRIPE_TEST_KEY]` and fixture paths in `requires_files: [testdata/sample.pdf]`. Use `cwd:` when a test runs inside a monorepo subdirectory.
 
 ```yaml
 tests:
@@ -167,4 +172,4 @@ loom graph seal
 loom graph test --dry-run
 ```
 
-Show the dry-run summary to the user so they can review tests and prerequisites (`READY` / `BLOCKED` / `UNTESTED`) before running `loom graph test` — do **not** execute `loom graph test` until the user confirms or asks to run them.
+Show the dry-run summary to the user so they can review tests and prerequisites (`READY` / `BLOCKED` — including any `missing package:` / `missing env:` / `missing file:` warnings — and `UNTESTED` counts) before running `loom graph test`; do **not** execute `loom graph test` until the user confirms or asks to run them.

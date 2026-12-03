@@ -1,6 +1,7 @@
 package graphui
 
 import (
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -11,10 +12,10 @@ import (
 	"github.com/nicchia-code/loom/internal/loom"
 )
 
-var envCandidateFiles = []string{".env", ".env.test", ".env.test.local"}
+var envCandidateFiles = []string{".env", ".env.local", ".env.test", ".env.test.local"}
 
 // LoadTestEnv loads environment variables from unversioned local env files in
-// ascending precedence (.env < .env.test < .env.test.local < process env).
+// ascending precedence (.env < .env.local < .env.test < .env.test.local < process env).
 // Secret values are never logged or returned to UI callers — only injected into test subprocesses.
 func LoadTestEnv(root string) (envMap map[string]string, loadedFiles []string) {
 	envMap = make(map[string]string)
@@ -87,9 +88,34 @@ func CheckEnvGitignore(root string) []loom.Issue {
 	return issues
 }
 
-// CheckTestPrerequisites verifies env vars, fixture files, and optional target URL reachability.
+// CheckTestPrerequisites verifies cwd, package dependencies, env vars, fixture files, and optional target URL reachability.
 func CheckTestPrerequisites(root string, t FlowTest, envMap map[string]string, probeURL bool) (blocked bool, reasons []string) {
 	reasons = []string{}
+
+	workDir := resolveTestWorkDir(root, t)
+	if strings.TrimSpace(t.Cwd) != "" {
+		if fi, err := os.Stat(workDir); err != nil || !fi.IsDir() {
+			reasons = append(reasons, "missing cwd: "+normalizeRelPath(t.Cwd))
+		}
+	}
+
+	pkgDir := inferCommandWorkDir(root, t)
+	cmdLower := strings.ToLower(t.Command)
+	if strings.Contains(cmdLower, "playwright") || fileImportsPackage(root, t.File, "@playwright/test") {
+		if !hasNodePackage(pkgDir, root, "@playwright/test") && !hasNodePackage(pkgDir, root, "playwright") {
+			reasons = append(reasons, "missing package: @playwright/test (run: npm i -D @playwright/test && npx playwright install chromium)")
+		}
+	}
+	if (strings.Contains(cmdLower, "vitest") || fileImportsPackage(root, t.File, "vitest")) && !hasNodePackage(pkgDir, root, "vitest") {
+		if _, err := exec.LookPath("vitest"); err != nil {
+			reasons = append(reasons, "missing package: vitest (run: npm i -D vitest)")
+		}
+	}
+	if (strings.Contains(cmdLower, "jest") || fileImportsPackage(root, t.File, "@jest/globals")) && !hasNodePackage(pkgDir, root, "jest") {
+		if _, err := exec.LookPath("jest"); err != nil {
+			reasons = append(reasons, "missing package: jest (run: npm i -D jest)")
+		}
+	}
 
 	for _, key := range t.RequiresEnv {
 		if strings.TrimSpace(envMap[key]) == "" {
@@ -119,4 +145,86 @@ func CheckTestPrerequisites(root string, t FlowTest, envMap map[string]string, p
 	}
 
 	return len(reasons) > 0, reasons
+}
+
+func resolveTestWorkDir(root string, t FlowTest) string {
+	cwd := normalizeRelPath(t.Cwd)
+	if cwd == "" || cwd == "." {
+		return root
+	}
+	return filepath.Join(root, filepath.FromSlash(cwd))
+}
+
+func inferCommandWorkDir(root string, t FlowTest) string {
+	if strings.TrimSpace(t.Cwd) != "" {
+		return resolveTestWorkDir(root, t)
+	}
+	trimmed := strings.TrimSpace(t.Command)
+	if strings.HasPrefix(trimmed, "cd ") {
+		rest := strings.TrimSpace(trimmed[3:])
+		sepIdx := -1
+		if idx := strings.Index(rest, "&&"); idx >= 0 {
+			sepIdx = idx
+		}
+		if idx := strings.IndexByte(rest, ';'); idx >= 0 && (sepIdx < 0 || idx < sepIdx) {
+			sepIdx = idx
+		}
+		if sepIdx > 0 {
+			dirArg := strings.TrimSpace(rest[:sepIdx])
+			dirArg = strings.Trim(dirArg, `"'`)
+			norm := normalizeRelPath(dirArg)
+			if norm != "" && !filepath.IsAbs(norm) && !strings.HasPrefix(norm, "..") {
+				cand := filepath.Join(root, filepath.FromSlash(norm))
+				if fi, err := os.Stat(cand); err == nil && fi.IsDir() {
+					return cand
+				}
+			}
+		}
+	}
+	return root
+}
+
+func hasNodePackage(workDir, root, pkg string) bool {
+	absWork, err := filepath.Abs(workDir)
+	if err != nil {
+		return false
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return false
+	}
+	pkgRel := filepath.FromSlash(pkg)
+	dir := absWork
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "node_modules", pkgRel)); err == nil {
+			return true
+		}
+		if dir == absRoot {
+			break
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return false
+}
+
+func fileImportsPackage(root, relFile, pkg string) bool {
+	norm := normalizeRelPath(relFile)
+	if norm == "" {
+		return false
+	}
+	f, err := os.Open(filepath.Join(root, filepath.FromSlash(norm)))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, 8192))
+	if err != nil {
+		return false
+	}
+	text := string(raw)
+	return strings.Contains(text, `"`+pkg+`"`) || strings.Contains(text, `'`+pkg+`'`)
 }

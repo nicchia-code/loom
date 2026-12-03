@@ -291,7 +291,7 @@ func buildGenerateTestPrompt(spec *FlowSpec, steps, labels []string, outcome str
 	}
 	kindHint := "integration or unit test (mocking external network APIs by default)"
 	if isUI {
-		kindHint = "Playwright UI E2E test using resilient selectors (getByRole, getByLabel, data-testid) + webServer/requires_url"
+		kindHint = "Playwright UI E2E test (only after confirming/installing @playwright/test in the project) using resilient selectors (getByRole, getByLabel, data-testid) + webServer/requires_url"
 	}
 
 	return fmt.Sprintf(
@@ -457,7 +457,7 @@ func RunFlowTests(ctx context.Context, root string, opts RunTestsOptions) (*Test
 		tCtx, cancel := context.WithTimeout(ctx, perTestTimeout)
 		start := time.Now()
 		cmd := exec.CommandContext(tCtx, "sh", "-c", t.Command)
-		cmd.Dir = root
+		cmd.Dir = resolveTestWorkDir(root, t)
 		cmd.Env = cmdEnv
 
 		var onLine func(string)
