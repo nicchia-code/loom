@@ -21,6 +21,7 @@ const FlowsDir = "flows"
 // ValidStepKinds lists the n8n-style step kinds supported in .loom/flows/*.yaml.
 var ValidStepKinds = []string{
 	"trigger",
+	"ui",
 	"auth",
 	"validate",
 	"logic",
@@ -138,10 +139,10 @@ type LoadedFlow struct {
 
 // SealResult summarizes sealing one flow YAML with current file SHA-256 hashes.
 type SealResult struct {
-	ID         string            `json:"id"`
-	Path       string            `json:"path"`
-	FileCount  int               `json:"fileCount"`
-	Hashes     map[string]string `json:"hashes"`
+	ID        string            `json:"id"`
+	Path      string            `json:"path"`
+	FileCount int               `json:"fileCount"`
+	Hashes    map[string]string `json:"hashes"`
 }
 
 // InitBlueprint gives an agent everything needed to author/update .loom/flows/*.yaml.
@@ -385,6 +386,11 @@ func InitFlowsContext(root, lang string) (*InitBlueprint, error) {
 		for _, r := range sig.Routes {
 			addEntry(r)
 		}
+		for _, f := range resolved {
+			if isFrontendPageFile(f) {
+				addEntry("ui:" + f)
+			}
+		}
 
 		nodesSummary = append(nodesSummary, NodeBlueprintEntry{
 			ID:            n.ID,
@@ -395,6 +401,13 @@ func InitFlowsContext(root, lang string) (*InitBlueprint, error) {
 			Models:        sig.Models,
 			Externals:     sig.Externals,
 		})
+	}
+	if unc, err := p.Uncovered(loom.UncoveredOptions{}); err == nil {
+		for _, f := range unc.Uncovered {
+			if isFrontendPageFile(f) {
+				addEntry("ui:" + f)
+			}
+		}
 	}
 	slices.Sort(entrypoints)
 
@@ -414,12 +427,49 @@ func InitFlowsContext(root, lang string) (*InitBlueprint, error) {
 		SchemaExample:        flowSchemaExample(),
 		NextSteps: []string{
 			langInstruction,
-			"Decompose the codebase into focused 4-7 high-level schematic steps per end-to-end business flow (one .loom/flows/<id>.yaml per flow; omit low-level code plumbing and snippets).",
-			"For each step, set kind (trigger|auth|validate|logic|db_read|db_write|external|response|error), schematic label/summary, conceptual inputs/outputs, next branches, semantic risks, plus file/lines as background anchors.",
+			"Decompose the codebase into focused 4-7 high-level schematic steps per end-to-end business flow (covering both backend API/worker flows and frontend ui user journeys; one .loom/flows/<id>.yaml per flow; omit low-level code plumbing and snippets).",
+			"For each step, set kind (trigger|ui|auth|validate|logic|db_read|db_write|external|response|error), schematic label/summary, conceptual inputs/outputs, next branches, semantic risks, plus file/lines as background anchors.",
 			"Run `loom graph seal` to validate flows and lock SHA-256 source_hashes.",
 			"Run `loom graph` to inspect all flows interactively in the browser.",
 		},
 	}, nil
+}
+
+// isFrontendPageFile reports whether rel looks like a frontend page/screen entrypoint
+// suitable for discovering UI user journeys alongside backend API routes.
+func isFrontendPageFile(rel string) bool {
+	p := strings.ToLower(normalizeRelPath(rel))
+	if p == "" || strings.Contains(p, "/__tests__/") || strings.Contains(p, "/api/") || strings.HasPrefix(p, "pages/api/") || strings.HasPrefix(p, "src/pages/api/") {
+		return false
+	}
+	base := pathBase(p)
+	if strings.Contains(base, ".test.") || strings.Contains(base, ".spec.") {
+		return false
+	}
+	switch base {
+	case "page.tsx", "page.jsx", "page.ts", "page.js", "+page.svelte":
+		return true
+	}
+	ext := filepath.Ext(base)
+	switch ext {
+	case ".tsx", ".jsx", ".vue", ".svelte":
+		if strings.HasPrefix(base, "_") {
+			return false
+		}
+		for _, dir := range []string{"pages/", "/pages/", "views/", "/views/", "screens/", "/screens/"} {
+			if strings.Contains(p, dir) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func pathBase(slashPath string) string {
+	if idx := strings.LastIndexByte(slashPath, '/'); idx >= 0 {
+		return slashPath[idx+1:]
+	}
+	return slashPath
 }
 
 func normalizeFlowSpec(spec *FlowSpec) {

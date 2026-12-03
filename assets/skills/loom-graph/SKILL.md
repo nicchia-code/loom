@@ -14,7 +14,7 @@ loom graph init --json
 loom graph status
 ```
 
-Read the candidate entrypoints (HTTP routes, CLI commands, webhooks, cron jobs, UI actions) and the existing `.loom/nodes/` map. If flows already exist, focus on any flow marked `STALE` or `UNSEALED`.
+Read the candidate entrypoints (HTTP routes, frontend UI screens `ui:<path>`, CLI commands, webhooks, cron jobs) and the existing `.loom/nodes/` map. If flows already exist, focus on any flow marked `STALE` or `UNSEALED`.
 
 ## 2. Language rule (critical)
 
@@ -23,9 +23,10 @@ Read the candidate entrypoints (HTTP routes, CLI commands, webhooks, cron jobs, 
 
 ## 3. Schematic, not code (4–7 steps per flow)
 
-- Create **one file per end-to-end business flow**: `.loom/flows/<kebab-id>.yaml` (e.g. `create-link.yaml`, `user-signup.yaml`, `stripe-webhook.yaml`).
+- Create **one file per end-to-end business flow**: `.loom/flows/<kebab-id>.yaml` (e.g. `create-link.yaml`, `user-signup.yaml`, `checkout-ui.yaml`, `stripe-webhook.yaml`).
+- **Map both backend and frontend flows**: when the project has a frontend, do not map only backend API endpoints — create dedicated flows for **frontend user journeys** (pages/screens, forms, client-side validation/state, API calls via `external` or API routes, navigation, and inline UI error states) using `kind: ui` for screen/form/navigation steps.
 - Keep each flow to **4–7 high-level business/architectural steps** tracing left-to-right:
-  `trigger` -> `auth` / `validate` -> `logic` -> `db_read` / `db_write` / `external` -> `response` / `error`.
+  `trigger` -> `ui` / `auth` / `validate` -> `logic` -> `db_read` / `db_write` / `external` -> `response` / `ui` / `error`.
 - **Absorb low-level plumbing** (JSON parsing, helper wrappers, trivial conditionals, logging) into meaningful domain steps instead of emitting a box for every function call.
 - **Never put code snippets, syntax, or function calls** inside `label`, `summary`, `inputs`, `outputs`, or `risks`. Use clear conceptual names (e.g. `"Authenticated User"`, `"Order Total & Items"`).
 - **Read the actual source files** so `file` and `lines` (e.g. `14-39`) remain accurate **background anchors** for SHA-256 staleness tracking (`loom graph seal`) and surgical agent fix prompts.
@@ -41,7 +42,7 @@ trigger: POST /links
 tags: [api, links]
 steps:
   - id: entry
-    kind: trigger          # trigger | auth | validate | logic | db_read | db_write | external | response | error
+    kind: trigger          # trigger | ui | auth | validate | logic | db_read | db_write | external | response | error
     label: Receive Create Link Request
     node: links-api        # optional .loom/nodes/<id>
     file: src/routes/links.ts
@@ -130,7 +131,7 @@ Present one concise **Test Plan** (paths covered + fixture/mutation strategy + m
 - Cover **every** enumerated happy and unhappy path — do not skip unhappy branches or fake them with trivial always-passing assertions.
 - For document/file unhappy paths, use **real mutated/corrupted fixtures** (e.g. truncated/corrupted PDF bytes, malformed CSV, empty upload, wrong MIME) derived from the agreed sample or synthetic baseline.
 - **`unit` / `integration`**: API handlers, validation, auth, and DB writes (using project runner: `bun test`, `vitest`, `go test`, `pytest`).
-- **`ui`**: End-to-end browser tests (e.g. Playwright) with resilient selectors (`getByRole`, `getByLabel`, `data-testid`) and `requires_url` / `webServer`.
+- **`ui`**: Real browser end-to-end tests (e.g. Playwright) for frontend `ui` flows, covering both happy user journeys (rendering, form submit, navigation, visible state updates) and unhappy UI states (inline validation messages, failed request error banners, auth redirects), using resilient selectors (`getByRole`, `getByLabel`, `data-testid`) and `requires_url` / `webServer`.
 - **Secrets & Fixtures**: **Never** write secrets into `.loom/`. List only variable names in `requires_env: [STRIPE_TEST_KEY]` and fixture paths in `requires_files: [testdata/sample.pdf]`.
 
 ```yaml

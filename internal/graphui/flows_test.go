@@ -155,3 +155,64 @@ steps:
 		t.Fatalf("expected SealFlows to reject invalid flow")
 	}
 }
+
+func TestFrontendUIEntrypointDiscoveryAndUIStepKind(t *testing.T) {
+	root := setupFixtureProject(t)
+
+	// Add a Next.js App Router page and a Pages API route (which should NOT be tagged as ui:)
+	pageFile := filepath.Join(root, "src", "app", "dashboard", "page.tsx")
+	if err := os.MkdirAll(filepath.Dir(pageFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pageFile, []byte("export default function DashboardPage() { return null; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	apiRoute := filepath.Join(root, "src", "pages", "api", "health.ts")
+	if err := os.MkdirAll(filepath.Dir(apiRoute), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(apiRoute, []byte("export default function handler() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	bp, err := InitFlowsContext(root, "it")
+	if err != nil {
+		t.Fatalf("InitFlowsContext: %v", err)
+	}
+	if !contains(bp.CandidateEntrypoints, "ui:src/app/dashboard/page.tsx") {
+		t.Fatalf("expected ui:src/app/dashboard/page.tsx in CandidateEntrypoints, got %v", bp.CandidateEntrypoints)
+	}
+	if contains(bp.CandidateEntrypoints, "ui:src/pages/api/health.ts") {
+		t.Fatalf("did not expect API route to be classified as ui:, got %v", bp.CandidateEntrypoints)
+	}
+
+	uiFlow := `id: dashboard-ui
+title: Flusso Dashboard Utente
+language: it
+trigger: User visits /dashboard
+steps:
+  - id: entry
+    kind: trigger
+    label: Apertura Dashboard
+    file: src/app/dashboard/page.tsx
+    lines: 1-1
+    next:
+      - to: render-list
+        branch: ok
+  - id: render-list
+    kind: ui
+    label: Render Lista e Form
+    file: src/app/dashboard/page.tsx
+    lines: 1-1
+`
+	if err := os.WriteFile(filepath.Join(root, ".loom", "flows", "dashboard-ui.yaml"), []byte(uiFlow), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := SealFlows(root, nil)
+	if err != nil {
+		t.Fatalf("SealFlows rejected ui step kind: %v", err)
+	}
+	if len(sealed) != 1 || sealed[0].ID != "dashboard-ui" {
+		t.Fatalf("unexpected seal output: %+v", sealed)
+	}
+}

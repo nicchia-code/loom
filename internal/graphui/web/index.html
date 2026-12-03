@@ -3,46 +3,97 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Loom Graph — Multi-Flow n8n Canvas</title>
+  <title>Loom Graph — Architecture & Flow Workspace</title>
   <style>
     :root {
-      --bg: #0b0e14;
-      --bg-panel: #121722;
-      --bg-card: #171d2b;
-      --bg-card-hover: #1d2538;
-      --border: #263147;
-      --border-strong: #394a6d;
-      --text: #e6edf7;
-      --text-muted: #8b9bb4;
-      --text-dim: #62728d;
+      --bg: #111113;
+      --bg-panel: #161619;
+      --bg-elevated: #1c1c20;
+      --bg-hover: #222227;
+      --bg-input: #0e0e10;
+      --dot-color: rgba(255, 255, 255, 0.075);
 
-      /* Architecture kinds */
-      --flow: #6366f1;
-      --component: #06b6d4;
-      --module: #10b981;
-      --data: #f59e0b;
-      --external: #f43f5e;
+      --border: #27272a;
+      --border-strong: #3f3f46;
 
-      /* Flow step kinds */
-      --step-trigger: #8b5cf6;
-      --step-auth: #ec4899;
-      --step-validate: #06b6d4;
-      --step-logic: #6366f1;
-      --step-db_read: #3b82f6;
-      --step-db_write: #f59e0b;
-      --step-external: #f43f5e;
-      --step-response: #10b981;
+      --text: #f4f4f5;
+      --text-muted: #a1a1aa;
+      --text-dim: #71717a;
+
+      --accent: #f97316;
+      --accent-soft: rgba(249, 115, 22, 0.14);
+      --btn-primary-bg: #f4f4f5;
+      --btn-primary-text: #111113;
+
+      --wire: #52525b;
+      --wire-active: #f4f4f5;
+      --wire-cond: #0ea5e9;
+      --wire-error: #ef4444;
+      --wire-label-bg: #18181b;
+
+      --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.02);
+      --shadow-float: 0 10px 28px rgba(0, 0, 0, 0.45);
+
+      /* Restrained semantic colors (zero purple slop) */
+      --kind-flow: #f97316;
+      --kind-component: #38bdf8;
+      --kind-module: #a1a1aa;
+      --kind-data: #14b8a6;
+      --kind-external: #e11d48;
+
+      --step-trigger: #f97316;
+      --step-ui: #06b6d4;
+      --step-auth: #eab308;
+      --step-validate: #0ea5e9;
+      --step-logic: #a1a1aa;
+      --step-db_read: #14b8a6;
+      --step-db_write: #d97706;
+      --step-external: #e11d48;
+      --step-response: #22c55e;
       --step-error: #ef4444;
 
       --error: #ef4444;
-      --warn: #f59e0b;
-      --info: #38bdf8;
-      --fresh: #10b981;
-      --stale: #f59e0b;
-      --unsealed: #38bdf8;
+      --warn: #eab308;
+      --info: #0ea5e9;
+      --fresh: #22c55e;
+      --stale: #eab308;
+      --unsealed: #0ea5e9;
 
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f4f4f1;
+      --bg-panel: #ffffff;
+      --bg-elevated: #ffffff;
+      --bg-hover: #f7f7f5;
+      --bg-input: #f8f8f6;
+      --dot-color: rgba(24, 24, 27, 0.11);
+
+      --border: #e4e4e0;
+      --border-strong: #c8c8c2;
+
+      --text: #18181b;
+      --text-muted: #52525b;
+      --text-dim: #71717a;
+
+      --accent: #ea580c;
+      --accent-soft: rgba(234, 88, 12, 0.1);
+      --btn-primary-bg: #18181b;
+      --btn-primary-text: #ffffff;
+
+      --wire: #a1a1aa;
+      --wire-active: #18181b;
+      --wire-cond: #0284c7;
+      --wire-error: #dc2626;
+      --wire-label-bg: #ffffff;
+
+      --shadow-card: 0 2px 6px rgba(24, 24, 27, 0.06), 0 1px 2px rgba(24, 24, 27, 0.04);
+      --shadow-float: 0 10px 26px rgba(24, 24, 27, 0.1);
+
+      --kind-module: #52525b;
+      --step-logic: #52525b;
     }
 
     * { box-sizing: border-box; }
@@ -56,11 +107,12 @@
       color: var(--text);
       font-family: var(--sans);
       font-size: 13px;
+      -webkit-font-smoothing: antialiased;
     }
 
     .app {
       display: grid;
-      grid-template-rows: 52px 1fr;
+      grid-template-rows: 48px 1fr;
       height: 100vh;
       width: 100vw;
     }
@@ -69,7 +121,7 @@
     .toolbar {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       padding: 0 14px;
       background: var(--bg-panel);
       border-bottom: 1px solid var(--border);
@@ -81,42 +133,48 @@
       align-items: center;
       gap: 8px;
       font-weight: 700;
-      letter-spacing: -0.01em;
+      font-size: 13px;
+      letter-spacing: -0.015em;
       white-space: nowrap;
     }
-    .brand-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 3px;
-      background: linear-gradient(135deg, var(--flow), var(--component));
-      box-shadow: 0 0 10px rgba(99, 102, 241, 0.6);
+    .brand-mark {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
     .proj-name {
       color: var(--text-muted);
       font-weight: 500;
-      font-size: 12px;
+      font-size: 11px;
+      font-family: var(--mono);
       padding: 2px 7px;
-      background: #1b2232;
+      background: var(--bg-input);
       border: 1px solid var(--border);
-      border-radius: 999px;
+      border-radius: 5px;
     }
     .sep {
       width: 1px;
-      height: 22px;
+      height: 20px;
       background: var(--border);
       flex-shrink: 0;
     }
     .search-input {
-      background: #0d1119;
+      background: var(--bg-input);
       border: 1px solid var(--border);
       color: var(--text);
       border-radius: 6px;
       padding: 5px 10px;
-      width: 190px;
+      width: 195px;
       font-size: 12px;
       outline: none;
+      transition: border-color 0.12s;
     }
-    .search-input:focus { border-color: var(--flow); }
+    .search-input:focus { border-color: var(--border-strong); }
 
     .pill-group { display: flex; align-items: center; gap: 4px; }
     .pill {
@@ -124,45 +182,65 @@
       align-items: center;
       gap: 5px;
       padding: 4px 8px;
-      border-radius: 999px;
+      border-radius: 5px;
       border: 1px solid var(--border);
-      background: #151b28;
+      background: var(--bg-input);
       color: var(--text-muted);
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 500;
       cursor: pointer;
       user-select: none;
       white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
+    .pill:hover { border-color: var(--border-strong); color: var(--text); }
     .pill.active {
       color: var(--text);
       border-color: var(--border-strong);
-      background: #1e273b;
+      background: var(--bg-hover);
+      font-weight: 600;
     }
-    .pill .swatch { width: 7px; height: 7px; border-radius: 50%; }
+    .pill .swatch { width: 6px; height: 6px; border-radius: 50%; }
 
     .btn {
-      background: #182032;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      background: var(--bg-elevated);
       border: 1px solid var(--border);
       color: var(--text);
       border-radius: 6px;
       padding: 5px 9px;
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, opacity 0.12s;
     }
-    .btn:hover { background: #212b42; border-color: var(--border-strong); }
-    .btn.active { background: #263150; border-color: var(--flow); color: #fff; }
-    .btn-primary { background: var(--flow); border-color: var(--flow); color: #fff; }
-    .btn-primary:hover { filter: brightness(1.1); }
-    .btn-warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.5); color: #fcd34d; }
+    .btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .btn-primary {
+      background: var(--btn-primary-bg);
+      border-color: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
+    }
+    .btn-primary:hover { opacity: 0.9; background: var(--btn-primary-bg); }
+    .btn-warn {
+      background: rgba(234, 179, 8, 0.14);
+      border-color: rgba(234, 179, 8, 0.45);
+      color: #ca8a04;
+    }
+    html:not([data-theme="light"]) .btn-warn { color: #fde047; }
+    .btn-icon { padding: 5px 7px; }
 
     .spacer { flex: 1; }
     .cov-badge {
       font-size: 11px;
+      font-family: var(--mono);
       color: var(--text-muted);
-      background: #151b28;
+      background: var(--bg-input);
       border: 1px solid var(--border);
       padding: 4px 8px;
       border-radius: 6px;
@@ -172,7 +250,7 @@
     /* 3-Pane Workspace */
     .workspace {
       display: grid;
-      grid-template-columns: 240px 1fr 410px;
+      grid-template-columns: 244px 1fr 400px;
       height: 100%;
       overflow: hidden;
       position: relative;
@@ -187,7 +265,7 @@
       overflow: hidden;
     }
     .sidebar-section {
-      padding: 10px 10px 6px;
+      padding: 12px 12px 6px;
       font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
@@ -200,25 +278,26 @@
     .sidebar-list {
       flex: 1;
       overflow-y: auto;
-      padding: 4px 8px 12px;
+      padding: 4px 8px 14px;
     }
     .nav-item {
       width: 100%;
       text-align: left;
       background: transparent;
       border: 1px solid transparent;
-      border-radius: 8px;
+      border-radius: 7px;
       padding: 8px 10px;
       color: var(--text);
       cursor: pointer;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
       display: block;
+      transition: background 0.12s, border-color 0.12s;
     }
-    .nav-item:hover { background: #171e2d; border-color: var(--border); }
+    .nav-item:hover { background: var(--bg-hover); border-color: var(--border); }
     .nav-item.active {
-      background: #1c2437;
-      border-color: var(--flow);
-      box-shadow: inset 3px 0 0 var(--flow);
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+      box-shadow: inset 2.5px 0 0 var(--accent);
     }
     .nav-title-row {
       display: flex;
@@ -229,9 +308,9 @@
       font-size: 12.5px;
     }
     .nav-sub {
-      margin-top: 3px;
+      margin-top: 4px;
       font-size: 10.5px;
-      color: var(--text-muted);
+      color: var(--text-dim);
       font-family: var(--mono);
       display: flex;
       align-items: center;
@@ -239,20 +318,20 @@
       gap: 4px;
     }
     .status-dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       flex-shrink: 0;
     }
     .status-fresh { background: var(--fresh); }
-    .status-stale { background: var(--stale); box-shadow: 0 0 6px rgba(245,158,11,0.7); }
+    .status-stale { background: var(--stale); box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.18); }
     .status-unsealed { background: var(--unsealed); }
 
     .empty-flows-cta {
       margin: 8px 2px;
-      padding: 10px;
+      padding: 12px;
       border-radius: 8px;
-      background: #141a27;
+      background: var(--bg-input);
       border: 1px dashed var(--border-strong);
       color: var(--text-muted);
       font-size: 11.5px;
@@ -264,8 +343,8 @@
       position: relative;
       overflow: hidden;
       background-color: var(--bg);
-      background-image: radial-gradient(rgba(139, 155, 180, 0.18) 1px, transparent 1px);
-      background-size: 24px 24px;
+      background-image: radial-gradient(var(--dot-color) 1.2px, transparent 1.2px);
+      background-size: 22px 22px;
       cursor: grab;
       user-select: none;
     }
@@ -289,147 +368,134 @@
 
     .edge-path {
       fill: none;
-      stroke-width: 2.1;
-      transition: stroke 0.15s, opacity 0.15s;
+      stroke: var(--wire);
+      stroke-width: 1.75;
+      opacity: 0.72;
+      transition: stroke 0.15s, opacity 0.15s, stroke-width 0.15s;
     }
-    .edge-path.calls, .edge-path.branch-ok, .edge-path.branch- { stroke: #6366f1; opacity: 0.78; }
-    .edge-path.branch-cond { stroke: #06b6d4; stroke-dasharray: 5 3; opacity: 0.8; }
-    .edge-path.branch-error { stroke: #ef4444; stroke-dasharray: 5 3; opacity: 0.85; }
-    .edge-path.depends_on { stroke: #64748b; stroke-dasharray: 5 4; opacity: 0.65; }
-    .edge-path.part_of { stroke: #334155; stroke-dasharray: 2 4; opacity: 0.55; }
-    .edge-path.missing { stroke: var(--error); stroke-dasharray: 4 3; opacity: 0.85; }
-    .edge-path.highlight { stroke-width: 3.1; opacity: 1; }
-    .edge-path.dimmed { opacity: 0.15; }
+    .edge-path.branch-cond { stroke: var(--wire-cond); stroke-dasharray: 5 3; opacity: 0.85; }
+    .edge-path.branch-error { stroke: var(--wire-error); stroke-dasharray: 5 3; opacity: 0.85; }
+    .edge-path.depends_on { stroke: var(--wire); stroke-dasharray: 5 4; opacity: 0.6; }
+    .edge-path.part_of { stroke: var(--border-strong); stroke-dasharray: 2 4; opacity: 0.5; }
+    .edge-path.missing { stroke: var(--error); stroke-dasharray: 4 3; opacity: 0.9; }
+    .edge-path.highlight { stroke: var(--wire-active); stroke-width: 2.5; opacity: 1; }
+    .edge-path.branch-error.highlight { stroke: var(--wire-error); }
+    .edge-path.branch-cond.highlight { stroke: var(--wire-cond); }
+    .edge-path.dimmed { opacity: 0.16; }
 
     .edge-label-pill {
       position: absolute;
       transform: translate(-50%, -50%);
-      padding: 1px 6px;
-      border-radius: 999px;
+      padding: 2px 7px;
+      border-radius: 4px;
       font-size: 10px;
       font-family: var(--mono);
-      background: #101521;
-      border: 1px solid var(--border-strong);
+      background: var(--wire-label-bg);
+      border: 1px solid var(--border);
       color: var(--text-muted);
       pointer-events: none;
       white-space: nowrap;
+      box-shadow: var(--shadow-card);
     }
-    .edge-label-pill.branch-error { border-color: rgba(239,68,68,0.6); color: #fca5a5; }
+    .edge-label-pill.branch-error { border-color: rgba(239,68,68,0.45); color: var(--error); }
 
-    /* Cards (both Overview Nodes and Flow Steps) */
+    /* Industrial n8n Node Card */
     .node-card {
       position: absolute;
-      width: 248px;
-      background: var(--bg-card);
+      width: 264px;
+      min-height: 122px;
+      background: var(--bg-elevated);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+      border-radius: 8px;
+      box-shadow: var(--shadow-card);
       cursor: pointer;
       transition: border-color 0.12s, box-shadow 0.12s, opacity 0.15s;
     }
-    .node-card:hover { background: var(--bg-card-hover); border-color: var(--border-strong); }
+    .node-card:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
     .node-card.selected {
-      border-color: #818cf8;
-      box-shadow: 0 0 0 2px rgba(129, 140, 248, 0.35), 0 12px 30px rgba(0, 0, 0, 0.55);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-float);
     }
-    .node-card.dimmed { opacity: 0.22; }
-
-    .node-accent {
-      height: 4px;
-      border-top-left-radius: 9px;
-      border-top-right-radius: 9px;
-    }
-    .kind-flow .node-accent { background: var(--flow); }
-    .kind-component .node-accent { background: var(--component); }
-    .kind-module .node-accent { background: var(--module); }
-    .kind-data .node-accent { background: var(--data); }
-    .kind-external .node-accent { background: var(--external); }
-
-    .step-trigger .node-accent { background: var(--step-trigger); }
-    .step-auth .node-accent { background: var(--step-auth); }
-    .step-validate .node-accent { background: var(--step-validate); }
-    .step-logic .node-accent { background: var(--step-logic); }
-    .step-db_read .node-accent { background: var(--step-db_read); }
-    .step-db_write .node-accent { background: var(--step-db_write); }
-    .step-external .node-accent { background: var(--step-external); }
-    .step-response .node-accent { background: var(--step-response); }
-    .step-error .node-accent { background: var(--step-error); }
+    .node-card.dimmed { opacity: 0.24; }
 
     .port {
       position: absolute;
-      top: 50%;
-      width: 10px;
-      height: 10px;
-      margin-top: -5px;
+      top: 61px;
+      width: 11px;
+      height: 11px;
+      margin-top: -5.5px;
       border-radius: 50%;
-      background: #0d1119;
+      background: var(--bg-panel);
       border: 2px solid var(--border-strong);
+      transition: border-color 0.12s;
     }
+    .node-card:hover .port, .node-card.selected .port { border-color: var(--text-muted); }
     .port-in { left: -6px; }
     .port-out { right: -6px; }
 
-    .node-body { padding: 10px 12px; }
-    .node-head {
+    .node-body { padding: 11px 12px 10px; }
+    .node-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+    }
+    .node-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--node-color, var(--text-muted));
+    }
+    .node-head-text {
+      flex: 1;
+      min-width: 0;
+    }
+    .node-kicker-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      margin-bottom: 5px;
     }
-    .kind-badge {
+    .kind-label {
       font-size: 10px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 2px 6px;
-      border-radius: 4px;
-      background: #101521;
-      border: 1px solid var(--border);
-      color: #cbd5e1;
+      letter-spacing: 0.05em;
+      font-family: var(--mono);
+      color: var(--node-color, var(--text-muted));
     }
-    .kind-flow .kind-badge { color: #a5b4fc; border-color: rgba(99, 102, 241, 0.4); }
-    .kind-component .kind-badge { color: #67e8f9; border-color: rgba(6, 182, 212, 0.4); }
-    .kind-module .kind-badge { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
-    .kind-data .kind-badge { color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
-    .kind-external .kind-badge { color: #fda4af; border-color: rgba(244, 63, 94, 0.4); }
-
-    .step-trigger .kind-badge { color: #c4b5fd; border-color: rgba(139, 92, 246, 0.45); }
-    .step-auth .kind-badge { color: #f9a8d4; border-color: rgba(236, 72, 153, 0.45); }
-    .step-validate .kind-badge { color: #67e8f9; border-color: rgba(6, 182, 212, 0.45); }
-    .step-logic .kind-badge { color: #a5b4fc; border-color: rgba(99, 102, 241, 0.45); }
-    .step-db_read .kind-badge { color: #93c5fd; border-color: rgba(59, 130, 246, 0.45); }
-    .step-db_write .kind-badge { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); }
-    .step-external .kind-badge { color: #fda4af; border-color: rgba(244, 63, 94, 0.45); }
-    .step-response .kind-badge { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45); }
-    .step-error .kind-badge { color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
 
     .risk-dot {
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 600;
+      font-family: var(--mono);
       padding: 1px 6px;
-      border-radius: 999px;
-      background: rgba(245, 158, 11, 0.16);
-      color: #fbbf24;
-      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 4px;
+      background: rgba(234, 179, 8, 0.14);
+      color: #ca8a04;
+      border: 1px solid rgba(234, 179, 8, 0.35);
+      white-space: nowrap;
     }
+    html:not([data-theme="light"]) .risk-dot { color: #fde047; }
     .risk-dot.has-error {
-      background: rgba(239, 68, 68, 0.18);
-      color: #fca5a5;
-      border-color: rgba(239, 68, 68, 0.5);
+      background: rgba(239, 68, 68, 0.14);
+      color: var(--error);
+      border-color: rgba(239, 68, 68, 0.4);
     }
 
     .node-title {
-      font-weight: 700;
+      font-weight: 650;
       font-size: 13px;
+      line-height: 1.25;
       color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .node-id {
-      font-family: var(--mono);
-      font-size: 10.5px;
-      color: var(--text-dim);
       margin-top: 2px;
       white-space: nowrap;
       overflow: hidden;
@@ -438,43 +504,95 @@
     .node-summary {
       font-size: 11.5px;
       color: var(--text-muted);
-      margin-top: 6px;
-      line-height: 1.35;
+      margin-top: 8px;
+      line-height: 1.4;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
+      min-height: 32px;
     }
     .node-meta {
       display: flex;
-      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
       gap: 6px;
-      margin-top: 8px;
+      margin-top: 9px;
       padding-top: 7px;
-      border-top: 1px solid rgba(38, 49, 71, 0.7);
+      border-top: 1px solid var(--border);
       font-size: 10.5px;
-      color: var(--text-muted);
+      color: var(--text-dim);
       font-family: var(--mono);
     }
+    .node-meta-left { display: flex; gap: 8px; }
+    .node-tag {
+      max-width: 120px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text-muted);
+    }
 
-    /* Stale Banner on Canvas */
-    .stale-banner {
+    /* Semantic accent mapping */
+    .kind-flow { --node-color: var(--kind-flow); }
+    .kind-component { --node-color: var(--kind-component); }
+    .kind-module { --node-color: var(--kind-module); }
+    .kind-data { --node-color: var(--kind-data); }
+    .kind-external { --node-color: var(--kind-external); }
+
+    .step-trigger { --node-color: var(--step-trigger); }
+    .step-ui { --node-color: var(--step-ui); }
+    .step-auth { --node-color: var(--step-auth); }
+    .step-validate { --node-color: var(--step-validate); }
+    .step-logic { --node-color: var(--step-logic); }
+    .step-db_read { --node-color: var(--step-db_read); }
+    .step-db_write { --node-color: var(--step-db_write); }
+    .step-external { --node-color: var(--step-external); }
+    .step-response { --node-color: var(--step-response); }
+    .step-error { --node-color: var(--step-error); }
+
+    /* Floating Flow Header + Stale Banner */
+    .canvas-top-stack {
       position: absolute;
       top: 12px;
       left: 14px;
       right: 14px;
       display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 12;
+    }
+    .flow-header-card {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-self: flex-start;
+      max-width: 100%;
+      padding: 7px 11px;
+      border-radius: 7px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-float);
+    }
+    .flow-header-title { font-weight: 650; font-size: 12.5px; color: var(--text); }
+    .flow-header-sum { font-size: 11.5px; color: var(--text-muted); }
+
+    .stale-banner {
+      pointer-events: auto;
+      display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 8px 12px;
-      border-radius: 8px;
-      background: rgba(30, 24, 15, 0.92);
-      border: 1px solid rgba(245, 158, 11, 0.5);
-      color: #fde68a;
+      padding: 7px 11px;
+      border-radius: 7px;
+      background: var(--bg-panel);
+      border: 1px solid rgba(234, 179, 8, 0.5);
+      color: var(--text);
       font-size: 12px;
-      z-index: 12;
-      backdrop-filter: blur(8px);
+      box-shadow: var(--shadow-float);
     }
 
     .canvas-controls {
@@ -482,13 +600,22 @@
       left: 14px;
       bottom: 14px;
       display: flex;
-      gap: 6px;
-      background: rgba(18, 23, 34, 0.92);
-      padding: 6px;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-panel);
+      padding: 5px;
       border: 1px solid var(--border);
       border-radius: 8px;
-      backdrop-filter: blur(8px);
+      box-shadow: var(--shadow-float);
       z-index: 10;
+    }
+    .zoom-readout {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 0 6px;
+      min-width: 44px;
+      text-align: center;
     }
 
     .empty-canvas {
@@ -516,102 +643,102 @@
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       border-bottom: 1px solid var(--border);
-      background: #0e131d;
+      background: var(--bg-input);
     }
     .tab-btn {
-      padding: 10px 8px;
+      padding: 10px 6px;
       border: none;
       background: transparent;
       color: var(--text-muted);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
       cursor: pointer;
       border-bottom: 2px solid transparent;
+      white-space: nowrap;
     }
+    .tab-btn:hover { color: var(--text); }
     .tab-btn.active {
       color: var(--text);
-      border-bottom-color: var(--flow);
+      border-bottom-color: var(--accent);
       background: var(--bg-panel);
     }
     .drawer-content { flex: 1; overflow-y: auto; padding: 14px; }
 
     .section { margin-bottom: 16px; }
     .section-title {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       color: var(--text-dim);
-      margin-bottom: 8px;
+      margin-bottom: 7px;
       display: flex;
       align-items: center;
       justify-content: space-between;
     }
     .card {
-      background: var(--bg-card);
+      background: var(--bg-elevated);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 7px;
       padding: 10px 12px;
       margin-bottom: 8px;
     }
-    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip-list { display: flex; flex-wrap: wrap; gap: 5px; }
     .chip {
       display: inline-flex;
       align-items: center;
       gap: 5px;
       padding: 4px 8px;
-      border-radius: 6px;
-      background: #101521;
+      border-radius: 5px;
+      background: var(--bg-input);
       border: 1px solid var(--border);
       font-family: var(--mono);
       font-size: 11px;
       color: var(--text);
       cursor: pointer;
     }
-    .chip:hover { border-color: var(--flow); }
-    .chip.static { cursor: default; }
+    .chip:hover { border-color: var(--accent); }
+    .chip.static { cursor: default; font-family: var(--sans); color: var(--text-muted); }
     .chip.static:hover { border-color: var(--border); }
 
     .signal-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
     .stat-box {
-      background: #101521;
+      background: var(--bg-input);
       border: 1px solid var(--border);
       border-radius: 6px;
       padding: 7px 9px;
     }
-    .stat-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; }
+    .stat-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
     .stat-val { font-size: 15px; font-weight: 700; margin-top: 2px; font-family: var(--mono); }
 
     .prose-body {
       margin-top: 8px;
       padding: 8px 10px;
       border-radius: 6px;
-      background: #101521;
+      background: var(--bg-input);
       border: 1px solid var(--border);
       color: var(--text-muted);
       font-size: 12px;
       line-height: 1.5;
       white-space: pre-wrap;
     }
-
     .anchor-box {
       font-family: var(--mono);
       font-size: 11px;
       color: var(--text-muted);
-      background: #101521;
+      background: var(--bg-input);
       border: 1px solid var(--border);
       border-radius: 6px;
       padding: 6px 9px;
       word-break: break-all;
     }
-
     .file-row {
       display: flex;
       align-items: center;
       padding: 5px 8px;
       border-radius: 6px;
       border: 1px solid var(--border);
-      background: #101521;
+      background: var(--bg-input);
       margin-bottom: 5px;
       font-family: var(--mono);
       font-size: 11px;
@@ -623,6 +750,19 @@
     .risk-card.sev-warn { border-left-color: var(--warn); }
     .risk-card.sev-info { border-left-color: var(--info); }
 
+    .sev-tag {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-family: var(--mono);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .sev-error .sev-tag { background: rgba(239,68,68,0.14); color: var(--error); }
+    .sev-warn .sev-tag { background: rgba(234,179,8,0.14); color: #ca8a04; }
+    html:not([data-theme="light"]) .sev-warn .sev-tag { color: #fde047; }
+    .sev-info .sev-tag { background: rgba(14,165,233,0.14); color: var(--info); }
+
     .test-badge {
       font-size: 10px;
       font-weight: 700;
@@ -631,50 +771,41 @@
       border-radius: 4px;
       font-family: var(--mono);
     }
-    .test-pass { background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4); }
-    .test-fail { background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); }
-    .test-blocked { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.45); }
-    .test-untested { background: rgba(100,116,139,0.2); color: #cbd5e1; border: 1px solid rgba(100,116,139,0.4); }
+    .test-pass { background: rgba(34,197,94,0.14); color: #16a34a; border: 1px solid rgba(34,197,94,0.35); }
+    html:not([data-theme="light"]) .test-pass { color: #86efac; }
+    .test-fail { background: rgba(239,68,68,0.14); color: var(--error); border: 1px solid rgba(239,68,68,0.4); }
+    .test-blocked { background: rgba(234,179,8,0.14); color: #ca8a04; border: 1px solid rgba(234,179,8,0.4); }
+    html:not([data-theme="light"]) .test-blocked { color: #fde047; }
+    .test-untested { background: var(--bg-input); color: var(--text-muted); border: 1px solid var(--border); }
 
-    .node-card.path-pass { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16,185,129,0.35), 0 10px 26px rgba(0,0,0,0.5); }
-    .node-card.path-fail { border-color: #ef4444; box-shadow: 0 0 0 2px rgba(239,68,68,0.35), 0 10px 26px rgba(0,0,0,0.5); }
-    .node-card.path-blocked { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,0.35), 0 10px 26px rgba(0,0,0,0.5); }
-    .node-card.path-untested { border-color: #94a3b8; box-shadow: 0 0 0 2px rgba(148,163,184,0.3), 0 10px 26px rgba(0,0,0,0.5); }
+    .node-card.path-pass { border-color: #22c55e; box-shadow: 0 0 0 2px rgba(34,197,94,0.28), var(--shadow-float); }
+    .node-card.path-fail { border-color: #ef4444; box-shadow: 0 0 0 2px rgba(239,68,68,0.28), var(--shadow-float); }
+    .node-card.path-blocked { border-color: #eab308; box-shadow: 0 0 0 2px rgba(234,179,8,0.28), var(--shadow-float); }
+    .node-card.path-untested { border-color: var(--border-strong); box-shadow: 0 0 0 2px rgba(161,161,170,0.24), var(--shadow-float); }
 
-    .edge-path.path-pass { stroke: #10b981 !important; stroke-width: 3.4 !important; opacity: 1 !important; }
-    .edge-path.path-fail { stroke: #ef4444 !important; stroke-width: 3.4 !important; opacity: 1 !important; }
-    .edge-path.path-blocked { stroke: #f59e0b !important; stroke-width: 3.4 !important; opacity: 1 !important; }
-    .edge-path.path-untested { stroke: #94a3b8 !important; stroke-width: 3.2 !important; opacity: 1 !important; }
+    .edge-path.path-pass { stroke: #22c55e !important; stroke-width: 3 !important; opacity: 1 !important; }
+    .edge-path.path-fail { stroke: #ef4444 !important; stroke-width: 3 !important; opacity: 1 !important; }
+    .edge-path.path-blocked { stroke: #eab308 !important; stroke-width: 3 !important; opacity: 1 !important; }
+    .edge-path.path-untested { stroke: var(--wire-active) !important; stroke-width: 2.8 !important; opacity: 1 !important; }
 
     .test-output-box {
       margin-top: 6px;
       padding: 6px 8px;
       border-radius: 6px;
-      background: #090c12;
+      background: var(--bg-input);
       border: 1px solid rgba(239,68,68,0.35);
       font-family: var(--mono);
       font-size: 10.5px;
-      color: #fecaca;
+      color: var(--error);
       white-space: pre-wrap;
       max-height: 110px;
       overflow: auto;
     }
 
-    .sev-tag {
-      font-size: 10px;
-      font-weight: 700;
-      text-transform: uppercase;
-      padding: 1px 6px;
-      border-radius: 4px;
-    }
-    .sev-error .sev-tag { background: rgba(239,68,68,0.16); color: #fca5a5; }
-    .sev-warn .sev-tag { background: rgba(245,158,11,0.16); color: #fcd34d; }
-    .sev-info .sev-tag { background: rgba(56,189,248,0.16); color: #7dd3fc; }
-
     .agent-box textarea {
       width: 100%;
       min-height: 62px;
-      background: #0d1119;
+      background: var(--bg-input);
       border: 1px solid var(--border);
       border-radius: 6px;
       color: var(--text);
@@ -685,11 +816,11 @@
       outline: none;
       margin-bottom: 8px;
     }
-    .agent-box textarea:focus { border-color: var(--flow); }
+    .agent-box textarea:focus { border-color: var(--border-strong); }
 
     .cov-bar-wrap {
-      height: 8px;
-      background: #0d1119;
+      height: 7px;
+      background: var(--bg-input);
       border-radius: 999px;
       overflow: hidden;
       border: 1px solid var(--border);
@@ -697,7 +828,7 @@
     }
     .cov-bar-fill {
       height: 100%;
-      background: linear-gradient(90deg, var(--module), var(--component));
+      background: var(--fresh);
     }
 
     .toast {
@@ -705,16 +836,16 @@
       bottom: 18px;
       left: 50%;
       transform: translateX(-50%) translateY(20px);
-      background: #1e293b;
-      border: 1px solid var(--flow);
-      color: #fff;
-      padding: 8px 14px;
-      border-radius: 8px;
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
+      padding: 7px 14px;
+      border-radius: 7px;
       font-size: 12px;
       font-weight: 600;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.15s, transform 0.15s;
+      box-shadow: var(--shadow-float);
       z-index: 50;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -724,7 +855,9 @@
   <div class="app">
     <header class="toolbar">
       <div class="brand">
-        <span class="brand-dot"></span>
+        <span class="brand-mark">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h6a3 3 0 0 1 3 3v6"/></svg>
+        </span>
         <span>Loom Graph</span>
         <span class="proj-name" id="projectName">loading...</span>
       </div>
@@ -734,9 +867,7 @@
       <input class="search-input" id="searchInput" type="search" placeholder="Search steps, nodes, files..." />
 
       <div class="pill-group" id="overviewFilters"></div>
-
       <div class="sep" id="overviewSep"></div>
-
       <div class="pill-group" id="edgeFilters">
         <button class="pill active" data-edge="calls">calls</button>
         <button class="pill active" data-edge="depends_on">depends_on</button>
@@ -746,9 +877,15 @@
       <div class="spacer"></div>
 
       <span class="cov-badge" id="coverageBadge">Coverage: -</span>
-      <button class="btn btn-primary" id="runTestsBtn" title="Run deterministic flow tests">Run Tests</button>
+      <button class="btn btn-primary" id="runTestsBtn" title="Run deterministic flow tests">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <span>Run Tests</span>
+      </button>
       <button class="btn" id="autoRefreshBtn" title="Poll /api/graph every 3s">Auto: Off</button>
-      <button class="btn" id="refreshBtn">Refresh</button>
+      <button class="btn btn-icon" id="refreshBtn" title="Refresh snapshot">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+      </button>
+      <button class="btn btn-icon" id="themeBtn" title="Toggle light/dark theme"></button>
     </header>
 
     <div class="workspace">
@@ -774,22 +911,25 @@
       </aside>
 
       <div class="canvas-wrap" id="canvasWrap">
-        <div class="stale-banner" id="staleBanner" style="display:none;"></div>
+        <div class="canvas-top-stack">
+          <div class="flow-header-card" id="flowHeaderCard" style="display:none;"></div>
+          <div class="stale-banner" id="staleBanner" style="display:none;"></div>
+        </div>
 
         <div class="stage" id="stage">
           <svg class="edges-layer" id="edgesSvg" width="4000" height="4000">
             <defs>
-              <marker id="arrow-calls" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#6366f1"></path>
+              <marker id="arrow-wire" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--wire)"></path>
+              </marker>
+              <marker id="arrow-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--wire-active)"></path>
               </marker>
               <marker id="arrow-cond" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#06b6d4"></path>
+                <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--wire-cond)"></path>
               </marker>
               <marker id="arrow-error" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"></path>
-              </marker>
-              <marker id="arrow-depends" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"></path>
+                <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--wire-error)"></path>
               </marker>
             </defs>
           </svg>
@@ -800,8 +940,10 @@
         <div class="empty-canvas" id="emptyCanvas" style="display:none;"></div>
 
         <div class="canvas-controls">
-          <button class="btn" id="zoomOutBtn">-</button>
-          <button class="btn" id="zoomInBtn">+</button>
+          <button class="btn btn-icon" id="zoomOutBtn" title="Zoom out">-</button>
+          <span class="zoom-readout" id="zoomReadout">100%</span>
+          <button class="btn btn-icon" id="zoomInBtn" title="Zoom in">+</button>
+          <div class="sep" style="height:16px;"></div>
           <button class="btn" id="fitBtn">Fit</button>
           <button class="btn" id="layoutBtn">Auto-Layout</button>
         </div>
@@ -823,33 +965,53 @@
 
   <script>
     const KINDS = [
-      { id: "flow", color: "#6366f1" },
-      { id: "component", color: "#06b6d4" },
-      { id: "module", color: "#10b981" },
-      { id: "data", color: "#f59e0b" },
-      { id: "external", color: "#f43f5e" },
+      { id: "flow", color: "#f97316" },
+      { id: "component", color: "#38bdf8" },
+      { id: "module", color: "#a1a1aa" },
+      { id: "data", color: "#14b8a6" },
+      { id: "external", color: "#e11d48" },
     ];
     const STAGE_COL = { flow: 0, component: 1, module: 2, data: 3, external: 4 };
-    const CARD_W = 248;
-    const CARD_H = 128;
+    const CARD_W = 264;
+    const CARD_H = 122;
+
+    const ICONS = {
+      trigger: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+      ui: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="14" x2="16" y2="14"/></svg>',
+      auth: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+      validate: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+      logic: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>',
+      db_read: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>',
+      db_write: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>',
+      external: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+      response: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+      error: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+      flow: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h6a3 3 0 0 1 3 3v6"/></svg>',
+      component: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+      module: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
+      data: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>',
+      sun: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>',
+      moon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+    };
 
     const state = {
       snap: null,
-      viewMode: "overview", // "flow" | "overview"
+      viewMode: "overview",
       activeFlowId: null,
-      positionsByView: {}, // key -> { nodeOrStepId: { x, y } }
-      selectedId: null,    // stepId in flow mode, nodeId in overview mode
+      positionsByView: {},
+      selectedId: null,
       activeTab: "inspector",
       search: "",
       activeKinds: new Set(KINDS.map((k) => k.id)),
       activeEdges: new Set(["calls", "depends_on"]),
       riskSeverityFilter: "all",
-      highlightedPath: null, // { flowId, pathId, steps, status }
+      highlightedPath: null,
       runningTests: false,
-      pan: { x: 48, y: 56 },
+      pan: { x: 48, y: 76 },
       zoom: 1,
       autoRefresh: false,
       autoTimer: null,
+      theme: localStorage.getItem("loom_graph_theme") || "dark",
     };
 
     const el = {
@@ -862,10 +1024,12 @@
       runTestsBtn: document.getElementById("runTestsBtn"),
       autoRefreshBtn: document.getElementById("autoRefreshBtn"),
       refreshBtn: document.getElementById("refreshBtn"),
+      themeBtn: document.getElementById("themeBtn"),
       overviewNavBtn: document.getElementById("overviewNavBtn"),
       overviewNodeCount: document.getElementById("overviewNodeCount"),
       flowSidebarCount: document.getElementById("flowSidebarCount"),
       flowsSidebar: document.getElementById("flowsSidebar"),
+      flowHeaderCard: document.getElementById("flowHeaderCard"),
       staleBanner: document.getElementById("staleBanner"),
       canvasWrap: document.getElementById("canvasWrap"),
       stage: document.getElementById("stage"),
@@ -873,6 +1037,7 @@
       edgeLabelsLayer: document.getElementById("edgeLabelsLayer"),
       nodesLayer: document.getElementById("nodesLayer"),
       emptyCanvas: document.getElementById("emptyCanvas"),
+      zoomReadout: document.getElementById("zoomReadout"),
       drawerContent: document.getElementById("drawerContent"),
       tabInspector: document.getElementById("tabInspector"),
       tabTests: document.getElementById("tabTests"),
@@ -880,6 +1045,11 @@
       tabReqs: document.getElementById("tabReqs"),
       toast: document.getElementById("toast"),
     };
+
+    function applyTheme() {
+      document.documentElement.setAttribute("data-theme", state.theme);
+      el.themeBtn.innerHTML = state.theme === "dark" ? ICONS.sun : ICONS.moon;
+    }
 
     function viewKey() {
       return state.viewMode === "flow" ? `flow:${state.activeFlowId}` : "overview";
@@ -977,12 +1147,12 @@
 
       if (flows.length === 0) {
         const initPrompt = [
-          "Run `loom graph init --json` and use the `loom-graph` skill to decompose this codebase into focused 4-9 step end-to-end flows in `.loom/flows/<id>.yaml`.",
-          "Read the actual files for each step, capture inputs/outputs and semantic risks, and finish with `loom graph seal`.",
+          "Run `loom graph init --json` and use the `loom-graph` skill to decompose this codebase into schematic 4-7 step end-to-end flows in `.loom/flows/<id>.yaml`.",
+          "Finish with `loom graph seal`.",
         ].join("\n");
         el.flowsSidebar.innerHTML = `<div class="empty-flows-cta">
-          <strong>No n8n flows yet</strong>
-          <p style="margin:6px 0 8px;">Ask your coding agent to analyze the repo and generate <code>.loom/flows/*.yaml</code>.</p>
+          <strong>No flows mapped yet</strong>
+          <p style="margin:6px 0 8px;">Ask your coding agent to map schematic end-to-end flows into <code>.loom/flows/</code>.</p>
           <button class="btn btn-primary" id="copyInitPromptBtn" style="width:100%;">Copy <code>loom graph init</code> Prompt</button>
         </div>`;
         const btn = document.getElementById("copyInitPromptBtn");
@@ -1015,9 +1185,7 @@
         .join("");
 
       el.flowsSidebar.querySelectorAll("[data-flow-id]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          switchToFlow(btn.dataset.flowId);
-        });
+        btn.addEventListener("click", () => switchToFlow(btn.dataset.flowId));
       });
     }
 
@@ -1034,7 +1202,7 @@
         const list = byCol.get(col).slice().sort((a, b) => a.id.localeCompare(b.id));
         list.forEach((n, rowIdx) => {
           if (!force && posMap[n.id]) return;
-          posMap[n.id] = { x: colIdx * 330, y: rowIdx * 165 };
+          posMap[n.id] = { x: colIdx * 340, y: rowIdx * 162 };
         });
       });
     }
@@ -1091,7 +1259,6 @@
       }
 
       for (const [c, list] of byCol.entries()) {
-        // Keep happy-path steps on top rows and error branches below
         list.sort((a, b) => {
           const ae = isErrorTarget.get(a.id) || a.kind === "error" ? 1 : 0;
           const be = isErrorTarget.get(b.id) || b.kind === "error" ? 1 : 0;
@@ -1099,13 +1266,14 @@
         });
         list.forEach((s, rowIdx) => {
           if (!force && posMap[s.id]) return;
-          posMap[s.id] = { x: c * 330, y: rowIdx * 175 };
+          posMap[s.id] = { x: c * 340, y: rowIdx * 170 };
         });
       }
     }
 
     function applyTransform() {
       el.stage.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
+      el.zoomReadout.textContent = `${Math.round(state.zoom * 100)}%`;
     }
 
     function itemMatchesSearch(hayParts) {
@@ -1113,20 +1281,35 @@
       return hayParts.join(" ").toLowerCase().includes(state.search.toLowerCase());
     }
 
-    function renderStaleBanner() {
+    function renderCanvasHeaders() {
       const fl = activeFlow();
-      if (!fl || fl.status === "fresh") {
+      if (!fl) {
+        el.flowHeaderCard.style.display = "none";
+        el.staleBanner.style.display = "none";
+        return;
+      }
+
+      el.flowHeaderCard.style.display = "inline-flex";
+      el.flowHeaderCard.innerHTML = `
+        <span class="status-dot status-${esc(fl.status)}"></span>
+        <span class="flow-header-title">${esc(fl.title || fl.id)}</span>
+        ${fl.trigger ? `<span class="proj-name">${esc(fl.trigger)}</span>` : ""}
+        ${fl.language ? `<span class="proj-name">${esc(fl.language)}</span>` : ""}
+        ${fl.summary ? `<span class="flow-header-sum">${esc(fl.summary)}</span>` : ""}
+      `;
+
+      if (fl.status === "fresh") {
         el.staleBanner.style.display = "none";
         return;
       }
       const changed = [...(fl.staleFiles || []), ...(fl.missingFiles || [])];
       const prompt = fl.status === "unsealed"
         ? `Verify ${fl.path} against the source files and run \`loom graph seal ${fl.id}\`.`
-        : `Re-inspect changed files [${changed.join(", ")}] and update ${fl.path} (lines, inputs/outputs, risks), then run \`loom graph seal ${fl.id}\`.`;
+        : `Re-inspect changed files [${changed.join(", ")}] and update ${fl.path}, then run \`loom graph seal ${fl.id}\`.`;
 
       el.staleBanner.style.display = "flex";
       el.staleBanner.innerHTML = `
-        <span><strong>Flow ${esc(fl.status.toUpperCase())}:</strong> ${
+        <span><strong>${esc(fl.status.toUpperCase())}:</strong> ${
           fl.status === "unsealed"
             ? "Run <code>loom graph seal</code> to lock SHA-256 hashes."
             : `Source files changed (${esc(changed.join(", "))}).`
@@ -1139,7 +1322,7 @@
     function renderCanvas() {
       if (!state.snap) return;
       syncToolbarMode();
-      renderStaleBanner();
+      renderCanvasHeaders();
 
       if (state.viewMode === "flow") {
         const fl = activeFlow();
@@ -1175,21 +1358,28 @@
         card.style.left = `${pos.x}px`;
         card.style.top = `${pos.y}px`;
 
+        const icon = ICONS[s.kind] || ICONS.logic;
         card.innerHTML = `
-          <div class="node-accent"></div>
           ${s.kind !== "trigger" ? '<div class="port port-in"></div>' : ""}
           ${(s.next || []).length > 0 ? '<div class="port port-out"></div>' : ""}
           <div class="node-body">
-            <div class="node-head">
-              <span class="kind-badge">${esc(s.kind)}</span>
-              ${(s.risks || []).length > 0 ? `<span class="risk-dot${hasErrRisk ? " has-error" : ""}">${s.risks.length} risk${s.risks.length > 1 ? "s" : ""}</span>` : ""}
+            <div class="node-top">
+              <div class="node-icon">${icon}</div>
+              <div class="node-head-text">
+                <div class="node-kicker-row">
+                  <span class="kind-label">${esc(s.kind)}</span>
+                  ${(s.risks || []).length > 0 ? `<span class="risk-dot${hasErrRisk ? " has-error" : ""}">${s.risks.length} risk${s.risks.length > 1 ? "s" : ""}</span>` : ""}
+                </div>
+                <div class="node-title">${esc(s.label || s.id)}</div>
+              </div>
             </div>
-            <div class="node-title">${esc(s.label || s.id)}</div>
-            ${s.summary ? `<div class="node-summary">${esc(s.summary)}</div>` : `<div class="node-id">${esc(s.id)}</div>`}
+            <div class="node-summary">${esc(s.summary || s.id)}</div>
             <div class="node-meta">
-              <span>in:${(s.inputs || []).length}</span>
-              <span>out:${(s.outputs || []).length}</span>
-              ${s.node ? `<span>@${esc(s.node)}</span>` : ""}
+              <div class="node-meta-left">
+                <span>in ${(s.inputs || []).length}</span>
+                <span>out ${(s.outputs || []).length}</span>
+              </div>
+              ${s.node ? `<span class="node-tag">@${esc(s.node)}</span>` : ""}
             </div>
           </div>
         `;
@@ -1224,22 +1414,29 @@
         card.style.left = `${pos.x}px`;
         card.style.top = `${pos.y}px`;
 
+        const icon = ICONS[n.kind] || ICONS.module;
         card.innerHTML = `
-          <div class="node-accent"></div>
           <div class="port port-in"></div>
           <div class="port port-out"></div>
           <div class="node-body">
-            <div class="node-head">
-              <span class="kind-badge">${esc(n.kind)}</span>
-              ${n.riskCount > 0 ? `<span class="risk-dot">${n.riskCount} risk${n.riskCount > 1 ? "s" : ""}</span>` : ""}
+            <div class="node-top">
+              <div class="node-icon">${icon}</div>
+              <div class="node-head-text">
+                <div class="node-kicker-row">
+                  <span class="kind-label">${esc(n.kind)}</span>
+                  ${n.riskCount > 0 ? `<span class="risk-dot">${n.riskCount} risk${n.riskCount > 1 ? "s" : ""}</span>` : ""}
+                </div>
+                <div class="node-title">${esc(n.title || n.id.split("/").pop())}</div>
+              </div>
             </div>
-            <div class="node-title">${esc(n.title || n.id.split("/").pop())}</div>
-            <div class="node-id">${esc(n.id)}</div>
-            ${n.summary ? `<div class="node-summary">${esc(n.summary)}</div>` : ""}
+            <div class="node-summary">${esc(n.summary || n.id)}</div>
             <div class="node-meta">
-              <span>${(n.resolvedFiles || []).length}f</span>
-              <span>${n.signals?.lineCount || 0}L</span>
-              <span>${(n.requirements || []).length} req</span>
+              <div class="node-meta-left">
+                <span>${(n.resolvedFiles || []).length}f</span>
+                <span>${n.signals?.lineCount || 0}L</span>
+                <span>${(n.requirements || []).length} req</span>
+              </div>
+              <span class="node-tag">${esc(n.id)}</span>
             </div>
           </div>
         `;
@@ -1293,7 +1490,13 @@
             );
             path.setAttribute(
               "marker-end",
-              branch === "error" ? "url(#arrow-error)" : branch === "cond" ? "url(#arrow-cond)" : "url(#arrow-calls)"
+              branch === "error"
+                ? "url(#arrow-error)"
+                : branch === "cond"
+                  ? "url(#arrow-cond)"
+                  : isConn || isOnHp
+                    ? "url(#arrow-active)"
+                    : "url(#arrow-wire)"
             );
             el.edgesSvg.appendChild(path);
 
@@ -1332,8 +1535,8 @@
           `edge-path ${e.type}${e.missing ? " missing" : ""}${isConn ? " highlight" : ""}${dimmed ? " dimmed" : ""}`
         );
         if (e.missing) path.setAttribute("marker-end", "url(#arrow-error)");
-        else if (e.type === "calls") path.setAttribute("marker-end", "url(#arrow-calls)");
-        else if (e.type === "depends_on") path.setAttribute("marker-end", "url(#arrow-depends)");
+        else if (isConn) path.setAttribute("marker-end", "url(#arrow-active)");
+        else path.setAttribute("marker-end", "url(#arrow-wire)");
         el.edgesSvg.appendChild(path);
       }
     }
@@ -1381,7 +1584,6 @@
       syncTabButtons();
       renderCanvas();
       renderDrawer();
-
       if (center) centerOnItem(itemId);
     }
 
@@ -1404,11 +1606,8 @@
       renderSidebar();
       renderCanvas();
       fitCanvas();
-      if (stepId) {
-        selectItem(stepId, true);
-      } else {
-        renderDrawer();
-      }
+      if (stepId) selectItem(stepId, true);
+      else renderDrawer();
     }
 
     function switchToOverview(nodeId = null) {
@@ -1419,11 +1618,8 @@
       renderSidebar();
       renderCanvas();
       fitCanvas();
-      if (nodeId) {
-        selectItem(nodeId, true);
-      } else {
-        renderDrawer();
-      }
+      if (nodeId) selectItem(nodeId, true);
+      else renderDrawer();
     }
 
     function fitCanvas() {
@@ -1445,12 +1641,13 @@
         maxY = Math.max(maxY, p.y + CARD_H);
       }
       if (!isFinite(minX)) return;
-      const pad = 70;
+      const padTop = state.viewMode === "flow" ? 96 : 60;
+      const pad = 64;
       const w = Math.max(1, maxX - minX);
       const h = Math.max(1, maxY - minY);
-      state.zoom = Math.min(1.1, Math.max(0.35, Math.min((rect.width - pad * 2) / w, (rect.height - pad * 2) / h)));
+      state.zoom = Math.min(1.08, Math.max(0.35, Math.min((rect.width - pad * 2) / w, (rect.height - padTop - pad) / h)));
       state.pan.x = (rect.width - w * state.zoom) / 2 - minX * state.zoom;
-      state.pan.y = (rect.height - h * state.zoom) / 2 - minY * state.zoom;
+      state.pan.y = padTop + (rect.height - padTop - pad - h * state.zoom) / 2 - minY * state.zoom;
       applyTransform();
     }
 
@@ -1483,7 +1680,7 @@
             <strong>${fl ? esc(fl.title || fl.id) : "Flow Inspector"}</strong>
             ${fl?.language ? `<span class="proj-name">${esc(fl.language)}</span>` : ""}
           </div>
-          <p style="color:var(--text-muted);margin:6px 0 0;">${fl?.summary ? esc(fl.summary) : "Click any step on the canvas to inspect its inputs, outputs, transitions, and semantic risks."}</p>
+          <p style="color:var(--text-muted);margin:6px 0 0;line-height:1.45;">${fl?.summary ? esc(fl.summary) : "Select any step on the canvas to inspect its inputs, outputs, transitions, and semantic risks."}</p>
         </div>`;
         return;
       }
@@ -1493,13 +1690,13 @@
 
       el.drawerContent.innerHTML = `
         <div class="section">
-          <div class="card">
+          <div class="card step-${esc(s.kind)}">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span class="kind-badge step-${esc(s.kind)}">${esc(s.kind)}</span>
+              <span class="kind-label">${esc(s.kind)}</span>
               <span style="font-family:var(--mono);font-size:10.5px;color:var(--text-dim);">${esc(fl.id)} / ${esc(s.id)}</span>
             </div>
-            <h3 style="margin:8px 0 2px;font-size:16px;">${esc(s.label || s.id)}</h3>
-            ${s.summary ? `<p style="margin:8px 0 0;color:var(--text-muted);line-height:1.45;">${esc(s.summary)}</p>` : ""}
+            <h3 style="margin:6px 0 2px;font-size:15px;">${esc(s.label || s.id)}</h3>
+            ${s.summary ? `<p style="margin:6px 0 0;color:var(--text-muted);line-height:1.45;">${esc(s.summary)}</p>` : ""}
           </div>
         </div>
 
@@ -1548,16 +1745,14 @@
             </div>`)
             .join("")}
           <div class="card agent-box">
-            <textarea id="agentInstruction" placeholder="Ask agent to change this step (e.g. enforce auth, handle duplicate error)..."></textarea>
+            <textarea id="agentInstruction" placeholder="Ask agent to change this step..."></textarea>
             <button class="btn btn-primary" id="copyStepPromptBtn" style="width:100%;">Copy Surgical Step Prompt</button>
           </div>
         </div>
       `;
 
       const archBtn = document.getElementById("jumpToArchNodeBtn");
-      if (archBtn) {
-        archBtn.addEventListener("click", () => switchToOverview(s.node));
-      }
+      if (archBtn) archBtn.addEventListener("click", () => switchToOverview(s.node));
       el.drawerContent.querySelectorAll("[data-step-jump]").forEach((btn) => {
         btn.addEventListener("click", () => selectItem(btn.dataset.stepJump, true));
       });
@@ -1583,7 +1778,7 @@
       if (!n) {
         el.drawerContent.innerHTML = `<div class="card">
           <strong>Architecture Overview</strong>
-          <p style="color:var(--text-muted);margin:6px 0 0;">Select any node to inspect schematic responsibilities, connections, linked requirements, or switch to a focused Flow on the left.</p>
+          <p style="color:var(--text-muted);margin:6px 0 0;line-height:1.45;">Select any node to inspect schematic responsibilities, connections, linked requirements, or switch to a focused Flow on the left.</p>
         </div>`;
         return;
       }
@@ -1606,14 +1801,14 @@
 
       el.drawerContent.innerHTML = `
         <div class="section">
-          <div class="card">
+          <div class="card kind-${esc(n.kind)}">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span class="kind-badge kind-${esc(n.kind)}">${esc(n.kind)}</span>
+              <span class="kind-label">${esc(n.kind)}</span>
               <span style="font-family:var(--mono);font-size:10.5px;color:var(--text-dim);">${esc(n.path)}</span>
             </div>
-            <h3 style="margin:8px 0 2px;font-size:16px;">${esc(n.title || n.id)}</h3>
+            <h3 style="margin:6px 0 2px;font-size:15px;">${esc(n.title || n.id)}</h3>
             <div style="font-family:var(--mono);font-size:11px;color:var(--text-dim);">${esc(n.id)}</div>
-            ${n.summary ? `<p style="margin:8px 0 0;color:var(--text-muted);line-height:1.45;">${esc(n.summary)}</p>` : ""}
+            ${n.summary ? `<p style="margin:6px 0 0;color:var(--text-muted);line-height:1.45;">${esc(n.summary)}</p>` : ""}
             ${n.body ? `<div class="prose-body">${esc(n.body.trim())}</div>` : ""}
           </div>
         </div>
@@ -1647,7 +1842,7 @@
                 .map((rid) => {
                   const r = reqMap.get(rid);
                   return `<div class="card">
-                    <div style="font-family:var(--mono);font-size:11px;color:#a5b4fc;font-weight:700;">${esc(rid)}</div>
+                    <div style="font-family:var(--mono);font-size:11px;font-weight:700;">${esc(rid)}</div>
                     <div style="margin-top:4px;color:var(--text-muted);">${esc(r ? r.description : "Missing requirement")}</div>
                   </div>`;
                 })
@@ -1711,7 +1906,7 @@
       const fl = activeFlow();
       const targetFlows = fl ? [fl] : (state.snap.flows || []);
       if (targetFlows.length === 0) {
-        el.drawerContent.innerHTML = `<div class="card" style="color:var(--text-muted)">No flows mapped yet. Run <code>loom graph init</code> with your agent to generate flows and tests.</div>`;
+        el.drawerContent.innerHTML = `<div class="card" style="color:var(--text-muted)">No flows mapped yet. Run <code>loom graph init</code> with your agent to generate flows.</div>`;
         return;
       }
 
@@ -1750,7 +1945,7 @@
                             const pidx = actionPrompts.push(
                               `Test \`${t.id}\` (${t.name}) in flow \`${flow.id}\` is blocked (${rec.blockedReasons.join(", ")}). Add the missing key to unversioned \`.env.test.local\` or mock that external step in ${t.file}.`
                             ) - 1;
-                            extra = `<div style="margin-top:5px;color:#fcd34d;font-size:11px;">${esc(rec.blockedReasons.join(" · "))}</div>
+                            extra = `<div style="margin-top:5px;color:var(--warn);font-size:11px;">${esc(rec.blockedReasons.join(" · "))}</div>
                               <button class="btn" style="margin-top:6px;" data-test-prompt="${pidx}">Copy Unblock Prompt</button>`;
                           } else if (st === "fail") {
                             const pidx = actionPrompts.push(
@@ -1762,7 +1957,7 @@
                           return `<div style="margin-top:7px;padding-top:7px;border-top:1px solid var(--border);">
                             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                               <span style="font-weight:600;font-size:11.5px;">${esc(t.name)}</span>
-                              <span class="kind-badge">${esc(t.kind)}</span>
+                              <span class="proj-name">${esc(t.kind)}</span>
                             </div>
                             <div style="font-family:var(--mono);font-size:10.5px;color:var(--text-dim);margin-top:2px;">${esc(t.file || t.command)}</div>
                             ${extra}
@@ -1776,7 +1971,7 @@
                         genBtn = `<button class="btn" style="margin-top:7px;" data-test-prompt="${pidx}">Copy Generate Test Prompt</button>`;
                       }
 
-                      return `<div class="card" style="${isActive ? "border-color:var(--flow);" : ""}">
+                      return `<div class="card" style="${isActive ? "border-color:var(--accent);" : ""}">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                           <span class="test-badge test-${esc(p.status)}">${esc(p.status)} · ${esc(p.outcome)}</span>
                           <button class="btn" data-hl-flow="${esc(flow.id)}" data-hl-path="${esc(p.id)}">${isActive ? "Clear" : "Highlight"}</button>
@@ -1849,7 +2044,6 @@
     async function runTestsFromUI() {
       if (state.runningTests) return;
       state.runningTests = true;
-      el.runTestsBtn.textContent = "Running...";
       el.runTestsBtn.disabled = true;
       if (state.activeTab === "tests") renderTestsTab();
 
@@ -1871,7 +2065,6 @@
         showToast("Error running tests");
       } finally {
         state.runningTests = false;
-        el.runTestsBtn.textContent = "Run Tests";
         el.runTestsBtn.disabled = false;
         renderDrawer();
       }
@@ -1896,7 +2089,7 @@
                 <div style="margin-top:6px;font-family:var(--mono);font-size:10.5px;color:var(--text-dim);max-height:120px;overflow:auto;">
                   ${uncovered.uncovered.map((f) => `<div>${esc(f)}</div>`).join("")}
                 </div>
-              </details>` : '<div style="font-size:11px;color:var(--module);">All project files covered by Loom nodes.</div>'}
+              </details>` : '<div style="font-size:11px;color:var(--fresh);">All project files covered by Loom nodes.</div>'}
           </div>
         </div>
 
@@ -1907,7 +2100,7 @@
               .join("")}
           </div>
           ${filtered.length === 0
-            ? '<div class="card" style="color:var(--module)">No risks in this filter.</div>'
+            ? '<div class="card" style="color:var(--fresh)">No risks in this filter.</div>'
             : filtered
                 .map((r, idx) => `<div class="card risk-card sev-${esc(r.severity)}">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
@@ -1956,7 +2149,7 @@
       el.drawerContent.innerHTML = reqs
         .map(
           (r) => `<div class="card">
-            <div style="font-family:var(--mono);font-weight:700;color:#a5b4fc;">${esc(r.id)}</div>
+            <div style="font-family:var(--mono);font-weight:700;">${esc(r.id)}</div>
             <div style="margin-top:4px;color:var(--text);">${esc(r.description)}</div>
             ${r.body ? `<div style="margin-top:6px;color:var(--text-muted);font-size:11.5px;white-space:pre-wrap;">${esc(r.body)}</div>` : ""}
             <div class="chip-list" style="margin-top:8px;">
@@ -1993,11 +2186,8 @@
           state.viewMode = "overview";
         }
       } else if (state.viewMode === "flow" && !flows.some((f) => f.id === state.activeFlowId)) {
-        if (flows.length > 0) {
-          state.activeFlowId = flows[0].id;
-        } else {
-          state.viewMode = "overview";
-        }
+        if (flows.length > 0) state.activeFlowId = flows[0].id;
+        else state.viewMode = "overview";
       }
 
       if (state.viewMode === "flow" && activeFlow()) {
@@ -2012,24 +2202,44 @@
       renderDrawer();
     }
 
-    // Pan & Zoom handlers
+    // Pan, Zoom & Escape clear
     let panning = false;
+    let panMoved = false;
     let panStart = { x: 0, y: 0 };
     el.canvasWrap.addEventListener("mousedown", (ev) => {
       if (ev.button !== 0) return;
       panning = true;
+      panMoved = false;
       el.canvasWrap.classList.add("panning");
       panStart = { x: ev.clientX - state.pan.x, y: ev.clientY - state.pan.y };
     });
     window.addEventListener("mousemove", (ev) => {
       if (!panning) return;
+      if (Math.abs(ev.clientX - panStart.x - state.pan.x) > 3 || Math.abs(ev.clientY - panStart.y - state.pan.y) > 3) {
+        panMoved = true;
+      }
       state.pan.x = ev.clientX - panStart.x;
       state.pan.y = ev.clientY - panStart.y;
       applyTransform();
     });
-    window.addEventListener("mouseup", () => {
+    window.addEventListener("mouseup", (ev) => {
+      if (!panning) return;
       panning = false;
       el.canvasWrap.classList.remove("panning");
+      if (!panMoved && ev.target === el.canvasWrap && (state.selectedId || state.highlightedPath)) {
+        state.selectedId = null;
+        state.highlightedPath = null;
+        renderCanvas();
+        renderDrawer();
+      }
+    });
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && (state.selectedId || state.highlightedPath)) {
+        state.selectedId = null;
+        state.highlightedPath = null;
+        renderCanvas();
+        renderDrawer();
+      }
     });
 
     el.canvasWrap.addEventListener(
@@ -2066,6 +2276,11 @@
       renderCanvas();
     });
 
+    el.themeBtn.addEventListener("click", () => {
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      localStorage.setItem("loom_graph_theme", state.theme);
+      applyTheme();
+    });
     el.overviewNavBtn.addEventListener("click", () => switchToOverview(null));
     el.runTestsBtn.addEventListener("click", () => {
       state.activeTab = "tests";
@@ -2096,6 +2311,7 @@
       });
     });
 
+    applyTheme();
     initToolbarFilters();
     loadGraph(true);
   </script>
