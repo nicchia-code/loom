@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -93,7 +93,21 @@
       --shadow-float: 0 10px 26px rgba(24, 24, 27, 0.1);
 
       --kind-module: #52525b;
+      --kind-component: #0284c7;
+      --kind-flow: #ea580c;
+      --kind-data: #0d9488;
+      --kind-external: #e11d48;
+
+      --step-trigger: #ea580c;
+      --step-ui: #0891b2;
+      --step-auth: #b45309;
+      --step-validate: #0284c7;
       --step-logic: #52525b;
+      --step-db_read: #0d9488;
+      --step-db_write: #c2410c;
+      --step-external: #e11d48;
+      --step-response: #16a34a;
+      --step-error: #dc2626;
     }
 
     * { box-sizing: border-box; }
@@ -168,8 +182,8 @@
       border: 1px solid var(--border);
       color: var(--text);
       border-radius: 6px;
-      padding: 5px 10px;
-      width: 195px;
+      padding: 5px 9px;
+      width: 172px;
       font-size: 12px;
       outline: none;
       transition: border-color 0.12s;
@@ -245,24 +259,59 @@
       padding: 4px 8px;
       border-radius: 6px;
       white-space: nowrap;
+      cursor: pointer;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .cov-badge:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
     }
 
-    /* 3-Pane Workspace */
+    /* 3-Pane Workspace (collapsible sidebars) */
     .workspace {
+      --left-w: 228px;
+      --right-w: 380px;
       display: grid;
-      grid-template-columns: 244px 1fr 400px;
+      grid-template-columns: var(--left-w) minmax(0, 1fr) var(--right-w);
       height: 100%;
       overflow: hidden;
       position: relative;
+      transition: grid-template-columns 0.16s ease;
     }
+    .workspace.left-collapsed { --left-w: 0px; }
+    .workspace.right-collapsed { --right-w: 0px; }
 
     /* Left Flow Sidebar */
     .sidebar {
       display: flex;
       flex-direction: column;
+      min-width: 0;
       background: var(--bg-panel);
       border-right: 1px solid var(--border);
       overflow: hidden;
+    }
+    .workspace.left-collapsed .sidebar {
+      border-right-width: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+    .panel-collapse-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-dim);
+      cursor: pointer;
+      padding: 0;
+    }
+    .panel-collapse-btn:hover {
+      color: var(--text);
+      background: var(--bg-hover);
+      border-color: var(--border);
     }
     .sidebar-section {
       padding: 12px 12px 6px;
@@ -341,6 +390,7 @@
     /* Center Canvas */
     .canvas-wrap {
       position: relative;
+      min-width: 0;
       overflow: hidden;
       background-color: var(--bg);
       background-image: radial-gradient(var(--dot-color) 1.2px, transparent 1.2px);
@@ -403,7 +453,7 @@
     .node-card {
       position: absolute;
       width: 264px;
-      min-height: 122px;
+      min-height: 114px;
       background: var(--bg-elevated);
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -435,6 +485,7 @@
     .node-card:hover .port, .node-card.selected .port { border-color: var(--text-muted); }
     .port-in { left: -6px; }
     .port-out { right: -6px; }
+    [data-mode="flow"] .port { display: none; }
 
     .node-body { padding: 11px 12px 10px; }
     .node-top {
@@ -634,14 +685,21 @@
     .drawer {
       display: flex;
       flex-direction: column;
+      min-width: 0;
       background: var(--bg-panel);
       border-left: 1px solid var(--border);
       height: 100%;
       overflow: hidden;
     }
+    .workspace.right-collapsed .drawer {
+      border-left-width: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
     .tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(4, minmax(0, 1fr)) 32px;
+      align-items: center;
       border-bottom: 1px solid var(--border);
       background: var(--bg-input);
     }
@@ -854,6 +912,9 @@
 <body>
   <div class="app">
     <header class="toolbar">
+      <button class="btn btn-icon active" id="toggleLeftBtn" title="Toggle left sidebar ([)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+      </button>
       <div class="brand">
         <span class="brand-mark">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h6a3 3 0 0 1 3 3v6"/></svg>
@@ -864,7 +925,7 @@
 
       <div class="sep"></div>
 
-      <input class="search-input" id="searchInput" type="search" placeholder="Search steps, nodes, files..." />
+      <input class="search-input" id="searchInput" type="search" placeholder="Search..." />
 
       <div class="pill-group" id="overviewFilters"></div>
       <div class="sep" id="overviewSep"></div>
@@ -876,7 +937,7 @@
 
       <div class="spacer"></div>
 
-      <span class="cov-badge" id="coverageBadge">Coverage: -</span>
+      <button class="cov-badge" id="coverageBadge" title="Open coverage & risks">Coverage: -</button>
       <button class="btn btn-primary" id="runTestsBtn" title="Run deterministic flow tests">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
         <span>Run Tests</span>
@@ -886,12 +947,18 @@
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
       </button>
       <button class="btn btn-icon" id="themeBtn" title="Toggle light/dark theme"></button>
+      <button class="btn btn-icon active" id="toggleRightBtn" title="Toggle right inspector (])">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+      </button>
     </header>
 
-    <div class="workspace">
+    <div class="workspace" id="workspace">
       <aside class="sidebar">
         <div class="sidebar-section">
           <span>Workspace</span>
+          <button class="panel-collapse-btn" id="collapseLeftBtn" title="Collapse sidebar ([)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
         </div>
         <div style="padding:0 8px 6px;">
           <button class="nav-item" id="overviewNavBtn">
@@ -955,6 +1022,9 @@
           <button class="tab-btn" data-tab="tests" id="tabTests">Tests (0/0)</button>
           <button class="tab-btn" data-tab="risks" id="tabRisks">Risks (0)</button>
           <button class="tab-btn" data-tab="reqs" id="tabReqs">Reqs (0)</button>
+          <button class="panel-collapse-btn" id="collapseRightBtn" title="Collapse inspector (])" style="justify-self:center;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
         </div>
         <div class="drawer-content" id="drawerContent"></div>
       </aside>
@@ -973,7 +1043,9 @@
     ];
     const STAGE_COL = { flow: 0, component: 1, module: 2, data: 3, external: 4 };
     const CARD_W = 264;
-    const CARD_H = 122;
+    const CARD_H = 114;
+    const THEME_STORAGE_KEY = "loom_graph_theme_v2";
+    localStorage.removeItem("loom_graph_theme");
 
     const ICONS = {
       trigger: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
@@ -1011,10 +1083,17 @@
       zoom: 1,
       autoRefresh: false,
       autoTimer: null,
-      theme: localStorage.getItem("loom_graph_theme") || "dark",
+      theme: localStorage.getItem(THEME_STORAGE_KEY) || "light",
+      leftCollapsed: localStorage.getItem("loom_graph_left_collapsed") === "true",
+      rightCollapsed: localStorage.getItem("loom_graph_right_collapsed") === "true",
     };
 
     const el = {
+      workspace: document.getElementById("workspace"),
+      toggleLeftBtn: document.getElementById("toggleLeftBtn"),
+      toggleRightBtn: document.getElementById("toggleRightBtn"),
+      collapseLeftBtn: document.getElementById("collapseLeftBtn"),
+      collapseRightBtn: document.getElementById("collapseRightBtn"),
       projectName: document.getElementById("projectName"),
       searchInput: document.getElementById("searchInput"),
       overviewFilters: document.getElementById("overviewFilters"),
@@ -1049,6 +1128,26 @@
     function applyTheme() {
       document.documentElement.setAttribute("data-theme", state.theme);
       el.themeBtn.innerHTML = state.theme === "dark" ? ICONS.sun : ICONS.moon;
+    }
+
+    function applyPanelState(refit = false) {
+      el.workspace.classList.toggle("left-collapsed", state.leftCollapsed);
+      el.workspace.classList.toggle("right-collapsed", state.rightCollapsed);
+      el.toggleLeftBtn.classList.toggle("active", !state.leftCollapsed);
+      el.toggleRightBtn.classList.toggle("active", !state.rightCollapsed);
+      if (refit) setTimeout(() => fitCanvas(), 180);
+    }
+
+    function toggleLeftPanel() {
+      state.leftCollapsed = !state.leftCollapsed;
+      localStorage.setItem("loom_graph_left_collapsed", String(state.leftCollapsed));
+      applyPanelState(true);
+    }
+
+    function toggleRightPanel(forceOpen = false) {
+      state.rightCollapsed = forceOpen ? false : !state.rightCollapsed;
+      localStorage.setItem("loom_graph_right_collapsed", String(state.rightCollapsed));
+      applyPanelState(true);
     }
 
     function viewKey() {
@@ -1213,6 +1312,7 @@
       if (steps.length === 0) return;
 
       const stepMap = new Map(steps.map((s) => [s.id, s]));
+      const orderIdx = new Map(steps.map((s, i) => [s.id, i]));
       const inDeg = new Map(steps.map((s) => [s.id, 0]));
       for (const s of steps) {
         for (const nxt of s.next || []) {
@@ -1223,11 +1323,11 @@
       const roots = steps.filter((s) => s.kind === "trigger" || inDeg.get(s.id) === 0);
       if (roots.length === 0) roots.push(steps[0]);
 
-      const colOf = new Map();
+      const layerOf = new Map();
       const isErrorTarget = new Map();
       const queue = [];
       for (const r of roots) {
-        colOf.set(r.id, 0);
+        layerOf.set(r.id, 0);
         queue.push(r.id);
       }
 
@@ -1235,39 +1335,61 @@
         const curId = queue.shift();
         const cur = stepMap.get(curId);
         if (!cur) continue;
-        const cCol = colOf.get(curId) ?? 0;
+        const cLayer = layerOf.get(curId) ?? 0;
         for (const nxt of cur.next || []) {
           if (!stepMap.has(nxt.to)) continue;
           if (nxt.branch === "error") isErrorTarget.set(nxt.to, true);
-          const prev = colOf.get(nxt.to);
-          if (prev === undefined || (prev < cCol + 1 && cCol + 1 < steps.length + 2)) {
-            colOf.set(nxt.to, cCol + 1);
+          const prev = layerOf.get(nxt.to);
+          if (prev === undefined || (prev < cLayer + 1 && cLayer + 1 < steps.length + 2)) {
+            layerOf.set(nxt.to, cLayer + 1);
             queue.push(nxt.to);
           }
         }
       }
 
+      let maxLayer = 0;
       for (const s of steps) {
-        if (!colOf.has(s.id)) colOf.set(s.id, 0);
+        if (!layerOf.has(s.id)) layerOf.set(s.id, 0);
+        maxLayer = Math.max(maxLayer, layerOf.get(s.id));
       }
 
-      const byCol = new Map();
+      const byLayer = new Map();
       for (const s of steps) {
-        const c = colOf.get(s.id);
-        if (!byCol.has(c)) byCol.set(c, []);
-        byCol.get(c).push(s);
+        const l = layerOf.get(s.id);
+        if (!byLayer.has(l)) byLayer.set(l, []);
+        byLayer.get(l).push(s);
       }
-
-      for (const [c, list] of byCol.entries()) {
+      for (const list of byLayer.values()) {
         list.sort((a, b) => {
           const ae = isErrorTarget.get(a.id) || a.kind === "error" ? 1 : 0;
           const be = isErrorTarget.get(b.id) || b.kind === "error" ? 1 : 0;
-          return ae - be;
+          if (ae !== be) return ae - be;
+          return (orderIdx.get(a.id) ?? 0) - (orderIdx.get(b.id) ?? 0);
         });
-        list.forEach((s, rowIdx) => {
-          if (!force && posMap[s.id]) return;
-          posMap[s.id] = { x: c * 340, y: rowIdx * 170 };
-        });
+      }
+
+      // 2D hybrid: 2-3 horizontal steps per band, wrapping cleanly across rows.
+      const bandWidth = maxLayer <= 3 ? 2 : 3;
+      const COL_STEP = CARD_W + 52;
+      const ROW_STEP = CARD_H + 38;
+      const BAND_GAP = 48;
+
+      let bandY = 0;
+      for (let startL = 0; startL <= maxLayer; startL += bandWidth) {
+        const endL = Math.min(maxLayer, startL + bandWidth - 1);
+        let maxRows = 1;
+        for (let l = startL; l <= endL; l++) {
+          const list = byLayer.get(l) || [];
+          maxRows = Math.max(maxRows, list.length);
+          list.forEach((s, rowIdx) => {
+            if (!force && posMap[s.id]) return;
+            posMap[s.id] = {
+              x: (l - startL) * COL_STEP,
+              y: bandY + rowIdx * ROW_STEP,
+            };
+          });
+        }
+        bandY += maxRows * ROW_STEP + BAND_GAP;
       }
     }
 
@@ -1323,6 +1445,7 @@
       if (!state.snap) return;
       syncToolbarMode();
       renderCanvasHeaders();
+      el.stage.dataset.mode = state.viewMode;
 
       if (state.viewMode === "flow") {
         const fl = activeFlow();
@@ -1355,6 +1478,7 @@
         const pathCls = hpSet && hpSet.has(s.id) ? ` path-${hp.status}` : "";
         const card = document.createElement("div");
         card.className = `node-card step-${s.kind}${state.selectedId === s.id ? " selected" : ""}${pathCls}${visible ? "" : " dimmed"}`;
+        card.dataset.itemId = s.id;
         card.style.left = `${pos.x}px`;
         card.style.top = `${pos.y}px`;
 
@@ -1411,6 +1535,7 @@
         const pos = posMap[n.id] || { x: 0, y: 0 };
         const card = document.createElement("div");
         card.className = `node-card kind-${n.kind}${state.selectedId === n.id ? " selected" : ""}${visible ? "" : " dimmed"}`;
+        card.dataset.itemId = n.id;
         card.style.left = `${pos.x}px`;
         card.style.top = `${pos.y}px`;
 
@@ -1447,9 +1572,18 @@
       renderEdges();
     }
 
+    function cardHeight(itemId) {
+      for (const elCard of el.nodesLayer.children) {
+        if (elCard.dataset && elCard.dataset.itemId === itemId) {
+          return elCard.offsetHeight || CARD_H;
+        }
+      }
+      return CARD_H;
+    }
+
     function renderEdges() {
       if (!state.snap) return;
-      el.edgesSvg.querySelectorAll("path.edge-path").forEach((p) => p.remove());
+      el.edgesSvg.querySelectorAll("path.edge-path, circle.flow-port").forEach((p) => p.remove());
       el.edgeLabelsLayer.innerHTML = "";
 
       const posMap = currentPositions();
@@ -1464,19 +1598,79 @@
             hpEdgeSet.add(`${hp.steps[i]}->${hp.steps[i + 1]}`);
           }
         }
+        const addPortDot = (cx, cy, dimmed) => {
+          const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          dot.setAttribute("cx", String(cx));
+          dot.setAttribute("cy", String(cy));
+          dot.setAttribute("r", "3.8");
+          dot.setAttribute("fill", "var(--bg-panel)");
+          dot.setAttribute("stroke", "var(--border-strong)");
+          dot.setAttribute("stroke-width", "1.6");
+          dot.setAttribute("class", `flow-port${dimmed ? " dimmed" : ""}`);
+          if (dimmed) dot.style.opacity = "0.25";
+          el.edgesSvg.appendChild(dot);
+        };
+
         for (const s of fl.steps || []) {
           const p1 = posMap[s.id];
           if (!p1) continue;
+          const h1 = cardHeight(s.id);
           for (const nxt of s.next || []) {
             const p2 = posMap[nxt.to];
             if (!p2) continue;
+            const h2 = cardHeight(nxt.to);
             const branch = nxt.branch || "";
-            const x1 = p1.x + CARD_W;
-            const y1 = p1.y + CARD_H / 2;
-            const x2 = p2.x;
-            const y2 = p2.y + CARD_H / 2;
-            const dx = Math.max(56, Math.abs(x2 - x1) * 0.45);
-            const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+
+            let x1, y1, x2, y2, d, lx, ly;
+            const sameBandHorizontal = p2.x >= p1.x + CARD_W * 0.45 && Math.abs(p2.y - p1.y) < h1 * 1.1;
+            const downward = p2.y >= p1.y + h1 - 4;
+
+            if (sameBandHorizontal) {
+              x1 = p1.x + CARD_W;
+              y1 = p1.y + h1 / 2;
+              x2 = p2.x;
+              y2 = p2.y + h2 / 2;
+              const dx = Math.max(40, (x2 - x1) * 0.45);
+              d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+              lx = (x1 + x2) / 2;
+              ly = (y1 + y2) / 2;
+            } else if (downward) {
+              x1 = p1.x + CARD_W / 2;
+              y1 = p1.y + h1;
+              x2 = p2.x + CARD_W / 2;
+              y2 = p2.y;
+              if (x2 < x1 - 20) {
+                const gutterY = y1 + (y2 - y1) * 0.5;
+                const midX = (x1 + x2) / 2;
+                d = `M ${x1} ${y1} C ${x1} ${gutterY}, ${x1} ${gutterY}, ${midX} ${gutterY} C ${x2} ${gutterY}, ${x2} ${gutterY}, ${x2} ${y2}`;
+                lx = midX;
+                ly = gutterY;
+              } else {
+                const dy = Math.max(36, (y2 - y1) * 0.48);
+                d = `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`;
+                lx = (x1 + x2) / 2;
+                ly = (y1 + y2) / 2;
+              }
+            } else if (Math.abs(p2.y - p1.y) < h1 * 0.9 && p2.x < p1.x) {
+              x1 = p1.x + CARD_W / 2;
+              y1 = p1.y;
+              x2 = p2.x + CARD_W / 2;
+              y2 = p2.y;
+              const arcY = Math.min(y1, y2) - 42;
+              d = `M ${x1} ${y1} C ${x1} ${arcY}, ${x2} ${arcY}, ${x2} ${y2}`;
+              lx = (x1 + x2) / 2;
+              ly = arcY + 10;
+            } else {
+              x1 = p1.x + CARD_W;
+              y1 = p1.y + h1 / 2;
+              x2 = p2.x + CARD_W;
+              y2 = p2.y + h2 / 2;
+              const sideX = Math.max(x1, x2) + 46;
+              const midY = (y1 + y2) / 2;
+              d = `M ${x1} ${y1} C ${sideX} ${y1}, ${sideX} ${y2}, ${x2} ${y2}`;
+              lx = sideX - 10;
+              ly = midY;
+            }
 
             const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
             const isOnHp = hp ? hpEdgeSet.has(`${s.id}->${nxt.to}`) : false;
@@ -1499,13 +1693,14 @@
                     : "url(#arrow-wire)"
             );
             el.edgesSvg.appendChild(path);
+            addPortDot(x1, y1, dimmed);
 
             if (nxt.label) {
               const lbl = document.createElement("div");
               lbl.className = `edge-label-pill branch-${branch}`;
               lbl.textContent = nxt.label;
-              lbl.style.left = `${(x1 + x2) / 2}px`;
-              lbl.style.top = `${(y1 + y2) / 2}px`;
+              lbl.style.left = `${lx}px`;
+              lbl.style.top = `${ly}px`;
               el.edgeLabelsLayer.appendChild(lbl);
             }
           }
@@ -1520,9 +1715,9 @@
         if (!p1 || !p2) continue;
 
         const x1 = p1.x + CARD_W;
-        const y1 = p1.y + CARD_H / 2;
+        const y1 = p1.y + cardHeight(e.from) / 2;
         const x2 = p2.x;
-        const y2 = p2.y + CARD_H / 2;
+        const y2 = p2.y + cardHeight(e.to) / 2;
         const dx = Math.max(56, Math.abs(x2 - x1) * 0.45);
         const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 
@@ -1638,14 +1833,14 @@
         minX = Math.min(minX, p.x);
         minY = Math.min(minY, p.y);
         maxX = Math.max(maxX, p.x + CARD_W);
-        maxY = Math.max(maxY, p.y + CARD_H);
+        maxY = Math.max(maxY, p.y + cardHeight(k));
       }
       if (!isFinite(minX)) return;
       const padTop = state.viewMode === "flow" ? 96 : 60;
       const pad = 64;
       const w = Math.max(1, maxX - minX);
       const h = Math.max(1, maxY - minY);
-      state.zoom = Math.min(1.08, Math.max(0.35, Math.min((rect.width - pad * 2) / w, (rect.height - padTop - pad) / h)));
+      state.zoom = Math.min(1.08, Math.max(0.25, Math.min((rect.width - pad * 2) / w, (rect.height - padTop - pad) / h)));
       state.pan.x = (rect.width - w * state.zoom) / 2 - minX * state.zoom;
       state.pan.y = padTop + (rect.height - padTop - pad - h * state.zoom) / 2 - minY * state.zoom;
       applyTransform();
@@ -2197,8 +2392,8 @@
       }
 
       renderSidebar();
-      if (firstLoad) fitCanvas();
       renderCanvas();
+      if (firstLoad) fitCanvas();
       renderDrawer();
     }
 
@@ -2234,6 +2429,16 @@
       }
     });
     window.addEventListener("keydown", (ev) => {
+      const tag = ev.target && ev.target.tagName;
+      const editing = tag === "INPUT" || tag === "TEXTAREA" || (ev.target && ev.target.isContentEditable);
+      if (!editing && ev.key === "[") {
+        toggleLeftPanel();
+        return;
+      }
+      if (!editing && ev.key === "]") {
+        toggleRightPanel();
+        return;
+      }
       if (ev.key === "Escape" && (state.selectedId || state.highlightedPath)) {
         state.selectedId = null;
         state.highlightedPath = null;
@@ -2272,14 +2477,24 @@
       if (!state.snap) return;
       if (state.viewMode === "flow" && activeFlow()) computeFlowLayout(activeFlow(), true);
       else computeOverviewLayout(state.snap.nodes || [], true);
-      fitCanvas();
       renderCanvas();
+      fitCanvas();
     });
 
     el.themeBtn.addEventListener("click", () => {
       state.theme = state.theme === "dark" ? "light" : "dark";
-      localStorage.setItem("loom_graph_theme", state.theme);
+      localStorage.setItem(THEME_STORAGE_KEY, state.theme);
       applyTheme();
+    });
+    el.toggleLeftBtn.addEventListener("click", toggleLeftPanel);
+    el.collapseLeftBtn.addEventListener("click", toggleLeftPanel);
+    el.toggleRightBtn.addEventListener("click", () => toggleRightPanel(false));
+    el.collapseRightBtn.addEventListener("click", () => toggleRightPanel(false));
+    el.coverageBadge.addEventListener("click", () => {
+      toggleRightPanel(true);
+      state.activeTab = "risks";
+      syncTabButtons();
+      renderDrawer();
     });
     el.overviewNavBtn.addEventListener("click", () => switchToOverview(null));
     el.runTestsBtn.addEventListener("click", () => {
@@ -2312,6 +2527,7 @@
     });
 
     applyTheme();
+    applyPanelState(false);
     initToolbarFilters();
     loadGraph(true);
   </script>
