@@ -430,22 +430,61 @@
     .edge-path.branch-error.highlight { stroke: var(--wire-error); }
     .edge-path.branch-cond.highlight { stroke: var(--wire-cond); }
     .edge-path.dimmed { opacity: 0.16; }
-
-    .edge-label-pill {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      padding: 2px 7px;
-      border-radius: 4px;
-      font-size: 10px;
-      font-family: var(--mono);
-      background: var(--wire-label-bg);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-      pointer-events: none;
-      white-space: nowrap;
-      box-shadow: var(--shadow-card);
+    .edge-path.edge-hovered,
+    .edge-path.edge-selected {
+      stroke-width: 2.75;
+      opacity: 1;
     }
-    .edge-label-pill.branch-error { border-color: rgba(239,68,68,0.45); color: var(--error); }
+    .edge-hit {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 14;
+      pointer-events: stroke;
+      cursor: pointer;
+    }
+
+    .edge-popover {
+      position: absolute;
+      z-index: 25;
+      min-width: 210px;
+      max-width: 310px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 10px 12px;
+      box-shadow: var(--shadow-float);
+      font-size: 12px;
+      color: var(--text);
+    }
+    .edge-popover-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .edge-popover-route {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+    .edge-popover-label {
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .edge-popover-empty {
+      color: var(--text-dim);
+      font-style: italic;
+      font-size: 11.5px;
+    }
 
     /* Industrial n8n Node Card */
     .node-card {
@@ -994,6 +1033,7 @@
         </div>
 
         <div class="empty-canvas" id="emptyCanvas" style="display:none;"></div>
+        <div class="edge-popover" id="edgePopover" style="display:none;"></div>
 
         <div class="canvas-controls">
           <button class="btn btn-icon" id="zoomOutBtn" title="Zoom out">-</button>
@@ -1065,6 +1105,7 @@
       activeEdges: new Set(["calls", "depends_on"]),
       riskSeverityFilter: "all",
       highlightedPath: null,
+      selectedEdge: null,
       runningTests: false,
       pan: { x: 48, y: 76 },
       zoom: 1,
@@ -1100,6 +1141,7 @@
       edgeLabelsLayer: document.getElementById("edgeLabelsLayer"),
       nodesLayer: document.getElementById("nodesLayer"),
       emptyCanvas: document.getElementById("emptyCanvas"),
+      edgePopover: document.getElementById("edgePopover"),
       zoomReadout: document.getElementById("zoomReadout"),
       drawerContent: document.getElementById("drawerContent"),
       tabInspector: document.getElementById("tabInspector"),
@@ -1559,14 +1601,39 @@
 
     function renderEdges() {
       if (!state.snap) return;
-      el.edgesSvg.querySelectorAll("path.edge-path, circle.flow-port").forEach((p) => p.remove());
+      el.edgesSvg.querySelectorAll("path.edge-path, path.edge-hit, circle.flow-port").forEach((p) => p.remove());
       el.edgeLabelsLayer.innerHTML = "";
 
       const posMap = currentPositions();
 
+      const attachEdgeInteraction = (hitPath, visPath, info) => {
+        hitPath.addEventListener("mouseenter", () => visPath.classList.add("edge-hovered"));
+        hitPath.addEventListener("mouseleave", () => visPath.classList.remove("edge-hovered"));
+        hitPath.addEventListener("mousedown", (ev) => {
+          if (ev.button !== 0) return;
+          ev.stopPropagation();
+        });
+        hitPath.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (state.selectedEdge && state.selectedEdge.key === info.key) {
+            clearSelectedEdge();
+            return;
+          }
+          const rect = el.canvasWrap.getBoundingClientRect();
+          state.selectedEdge = {
+            ...info,
+            x: ev.clientX - rect.left,
+            y: ev.clientY - rect.top,
+          };
+          renderEdges();
+          renderEdgePopover();
+        });
+      };
+
       if (state.viewMode === "flow") {
         const fl = activeFlow();
         if (!fl) return;
+        const stepLabelById = new Map((fl.steps || []).map((st) => [st.id, st.label || st.id]));
         const hp = state.highlightedPath && state.highlightedPath.flowId === fl.id ? state.highlightedPath : null;
         const hpEdgeSet = new Set();
         if (hp && hp.steps) {
@@ -1614,7 +1681,7 @@
             const h2 = cardHeight(nxt.to);
             const branch = nxt.branch || "";
 
-            let x1, y1, x2, y2, d, lx, ly;
+            let x1, y1, x2, y2, d;
             const sameBandHorizontal = p2.x >= p1.x + CARD_W * 0.45 && Math.abs(p2.y - p1.y) < 36;
             const downAndRight = p2.x >= p1.x + CARD_W * 0.45 && p2.y >= p1.y + 36;
             const downward = p2.y >= p1.y + h1 - 4;
@@ -1626,8 +1693,6 @@
               y2 = p2.y + h2 / 2;
               const dx = Math.max(40, (x2 - x1) * 0.45);
               d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-              lx = (x1 + x2) / 2;
-              ly = (y1 + y2) / 2;
             } else if (downAndRight) {
               x2 = p2.x;
               y2 = p2.y + h2 / 2;
@@ -1637,15 +1702,11 @@
                 x1 = bottomX;
                 y1 = bottomY;
                 d = `M ${x1} ${y1} C ${x1} ${y2}, ${x1} ${y2}, ${x2} ${y2}`;
-                lx = Math.max(p1.x + CARD_W + 18, x2 - 34);
-                ly = y2;
               } else {
                 x1 = p1.x + CARD_W;
                 y1 = p1.y + h1 / 2;
                 const channelX = x1 + 32;
                 d = `M ${x1} ${y1} C ${channelX} ${y1}, ${channelX} ${y2}, ${x2} ${y2}`;
-                lx = (x1 + x2) / 2;
-                ly = (y1 + y2) / 2;
               }
             } else if (downward) {
               if (p2.x < p1.x - 20) {
@@ -1667,16 +1728,12 @@
                   y1 = bottomY;
                   const midX = (x1 + x2) / 2;
                   d = `M ${x1} ${y1} C ${x1} ${gutterY}, ${x1} ${gutterY}, ${midX} ${gutterY} C ${x2} ${gutterY}, ${x2} ${gutterY}, ${x2} ${y2}`;
-                  lx = midX;
-                  ly = gutterY;
                 } else {
                   x1 = p1.x + CARD_W;
                   y1 = p1.y + h1 / 2;
                   const escX = bandMaxRight + 32;
                   const r = 12;
                   d = `M ${x1} ${y1} L ${escX - r} ${y1} Q ${escX} ${y1}, ${escX} ${y1 + r} L ${escX} ${gutterY - r} Q ${escX} ${gutterY}, ${escX - r} ${gutterY} L ${x2 + r} ${gutterY} Q ${x2} ${gutterY}, ${x2} ${gutterY + r} L ${x2} ${y2}`;
-                  lx = (x2 + escX) / 2;
-                  ly = gutterY;
                 }
               } else {
                 x1 = p1.x + CARD_W / 2;
@@ -1686,14 +1743,10 @@
                 if (!colBlocked(x1, y1, y2, s.id, nxt.to)) {
                   const dy = Math.max(36, (y2 - y1) * 0.48);
                   d = `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`;
-                  lx = (x1 + x2) / 2;
-                  ly = (y1 + y2) / 2;
                 } else {
                   const sideX = Math.max(p1.x, p2.x) + CARD_W + 32;
                   const midY = (y1 + y2) / 2;
                   d = `M ${x1} ${y1} C ${x1} ${y1 + 28}, ${sideX} ${y1 + 16}, ${sideX} ${midY} C ${sideX} ${y2 - 16}, ${x2} ${y2 - 28}, ${x2} ${y2}`;
-                  lx = sideX;
-                  ly = midY;
                 }
               }
             } else if (Math.abs(p2.y - p1.y) < h1 * 0.9 && p2.x < p1.x) {
@@ -1703,20 +1756,17 @@
               y2 = p2.y;
               const arcY = Math.min(y1, y2) - 42;
               d = `M ${x1} ${y1} C ${x1} ${arcY}, ${x2} ${arcY}, ${x2} ${y2}`;
-              lx = (x1 + x2) / 2;
-              ly = arcY + 10;
             } else {
               x1 = p1.x + CARD_W;
               y1 = p1.y + h1 / 2;
               x2 = p2.x + CARD_W;
               y2 = p2.y + h2 / 2;
               const sideX = Math.max(x1, x2) + 46;
-              const midY = (y1 + y2) / 2;
               d = `M ${x1} ${y1} C ${sideX} ${y1}, ${sideX} ${y2}, ${x2} ${y2}`;
-              lx = sideX - 10;
-              ly = midY;
             }
 
+            const edgeKey = `flow:${fl.id}:${s.id}->${nxt.to}:${branch}:${nxt.label || ""}`;
+            const isSelEdge = state.selectedEdge && state.selectedEdge.key === edgeKey;
             const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
             const isOnHp = hp ? hpEdgeSet.has(`${s.id}->${nxt.to}`) : false;
             const isConn = state.selectedId && (s.id === state.selectedId || nxt.to === state.selectedId);
@@ -1725,7 +1775,7 @@
             path.setAttribute("d", d);
             path.setAttribute(
               "class",
-              `edge-path branch-${branch}${hpCls}${isConn ? " highlight" : ""}${dimmed ? " dimmed" : ""}`
+              `edge-path branch-${branch}${hpCls}${isConn ? " highlight" : ""}${isSelEdge ? " edge-selected" : ""}${dimmed ? " dimmed" : ""}`
             );
             path.setAttribute(
               "marker-end",
@@ -1733,21 +1783,25 @@
                 ? "url(#arrow-error)"
                 : branch === "cond"
                   ? "url(#arrow-cond)"
-                  : isConn || isOnHp
+                  : isConn || isOnHp || isSelEdge
                     ? "url(#arrow-active)"
                     : "url(#arrow-wire)"
             );
             el.edgesSvg.appendChild(path);
             addPortDot(x1, y1, dimmed);
 
-            if (nxt.label) {
-              const lbl = document.createElement("div");
-              lbl.className = `edge-label-pill branch-${branch}`;
-              lbl.textContent = nxt.label;
-              lbl.style.left = `${lx}px`;
-              lbl.style.top = `${ly}px`;
-              el.edgeLabelsLayer.appendChild(lbl);
-            }
+            const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            hit.setAttribute("d", d);
+            hit.setAttribute("class", "edge-hit");
+            attachEdgeInteraction(hit, path, {
+              key: edgeKey,
+              from: stepLabelById.get(s.id) || s.id,
+              to: stepLabelById.get(nxt.to) || nxt.to,
+              kind: branch || "next",
+              isError: branch === "error",
+              label: nxt.label || "",
+            });
+            el.edgesSvg.appendChild(hit);
           }
         }
         return;
@@ -1766,19 +1820,74 @@
         const dx = Math.max(56, Math.abs(x2 - x1) * 0.45);
         const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 
+        const edgeKey = `arch:${e.type}:${e.from}->${e.to}`;
+        const isSelEdge = state.selectedEdge && state.selectedEdge.key === edgeKey;
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
         const isConn = state.selectedId && (e.from === state.selectedId || e.to === state.selectedId);
         const dimmed = state.selectedId && !isConn;
         path.setAttribute("d", d);
         path.setAttribute(
           "class",
-          `edge-path ${e.type}${e.missing ? " missing" : ""}${isConn ? " highlight" : ""}${dimmed ? " dimmed" : ""}`
+          `edge-path ${e.type}${e.missing ? " missing" : ""}${isConn ? " highlight" : ""}${isSelEdge ? " edge-selected" : ""}${dimmed ? " dimmed" : ""}`
         );
         if (e.missing) path.setAttribute("marker-end", "url(#arrow-error)");
-        else if (isConn) path.setAttribute("marker-end", "url(#arrow-active)");
+        else if (isConn || isSelEdge) path.setAttribute("marker-end", "url(#arrow-active)");
         else path.setAttribute("marker-end", "url(#arrow-wire)");
         el.edgesSvg.appendChild(path);
+
+        const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        hit.setAttribute("d", d);
+        hit.setAttribute("class", "edge-hit");
+        attachEdgeInteraction(hit, path, {
+          key: edgeKey,
+          from: e.from,
+          to: e.to,
+          kind: e.type,
+          isError: Boolean(e.missing),
+          label: e.missing ? "Target node missing" : "",
+        });
+        el.edgesSvg.appendChild(hit);
       }
+    }
+
+    function clearSelectedEdge() {
+      if (!state.selectedEdge) return;
+      state.selectedEdge = null;
+      renderEdgePopover();
+      renderEdges();
+    }
+
+    function renderEdgePopover() {
+      const ed = state.selectedEdge;
+      if (!ed) {
+        el.edgePopover.style.display = "none";
+        el.edgePopover.innerHTML = "";
+        return;
+      }
+      const badgeCls = ed.isError ? "sev-error" : "sev-info";
+      el.edgePopover.innerHTML = `
+        <div class="edge-popover-head ${badgeCls}">
+          <span class="sev-tag">${esc(ed.kind)}</span>
+          <button class="panel-collapse-btn" id="closeEdgePopoverBtn" title="Close">&times;</button>
+        </div>
+        <div class="edge-popover-route">${esc(ed.from)} → ${esc(ed.to)}</div>
+        ${ed.label
+          ? `<div class="edge-popover-label">${esc(ed.label)}</div>`
+          : `<div class="edge-popover-empty">No label on this edge</div>`}
+      `;
+      el.edgePopover.style.display = "block";
+      const wrapRect = el.canvasWrap.getBoundingClientRect();
+      const popW = el.edgePopover.offsetWidth || 240;
+      const popH = el.edgePopover.offsetHeight || 100;
+      const left = Math.max(12, Math.min(ed.x + 10, wrapRect.width - popW - 12));
+      const top = Math.max(12, Math.min(ed.y + 10, wrapRect.height - popH - 12));
+      el.edgePopover.style.left = `${left}px`;
+      el.edgePopover.style.top = `${top}px`;
+
+      document.getElementById("closeEdgePopoverBtn").addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        clearSelectedEdge();
+      });
     }
 
     let activeCardDrag = null;
@@ -1801,7 +1910,10 @@
       if (!activeCardDrag) return;
       const dx = (ev.clientX - activeCardDrag.startClient.x) / state.zoom;
       const dy = (ev.clientY - activeCardDrag.startClient.y) / state.zoom;
-      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) activeCardDrag.moved = true;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+        activeCardDrag.moved = true;
+        clearSelectedEdge();
+      }
       const posMap = currentPositions();
       const next = { x: activeCardDrag.startPos.x + dx, y: activeCardDrag.startPos.y + dy };
       posMap[activeCardDrag.itemId] = next;
@@ -1820,6 +1932,8 @@
     function selectItem(itemId, center = false) {
       state.selectedId = itemId;
       state.highlightedPath = null;
+      state.selectedEdge = null;
+      renderEdgePopover();
       state.activeTab = "inspector";
       syncTabButtons();
       renderCanvas();
@@ -1841,6 +1955,8 @@
       state.activeFlowId = flowId;
       state.selectedId = stepId;
       state.highlightedPath = null;
+      state.selectedEdge = null;
+      renderEdgePopover();
       const fl = activeFlow();
       if (fl) computeFlowLayout(fl, false);
       renderSidebar();
@@ -1854,6 +1970,8 @@
       state.viewMode = "overview";
       state.selectedId = nodeId;
       state.highlightedPath = null;
+      state.selectedEdge = null;
+      renderEdgePopover();
       if (state.snap) computeOverviewLayout(state.snap.nodes || [], false);
       renderSidebar();
       renderCanvas();
@@ -2446,6 +2564,7 @@
     let panning = false;
     let panMoved = false;
     let panStart = { x: 0, y: 0 };
+    el.edgePopover.addEventListener("mousedown", (ev) => ev.stopPropagation());
     el.canvasWrap.addEventListener("mousedown", (ev) => {
       if (ev.button !== 0) return;
       panning = true;
@@ -2457,6 +2576,7 @@
       if (!panning) return;
       if (Math.abs(ev.clientX - panStart.x - state.pan.x) > 3 || Math.abs(ev.clientY - panStart.y - state.pan.y) > 3) {
         panMoved = true;
+        clearSelectedEdge();
       }
       state.pan.x = ev.clientX - panStart.x;
       state.pan.y = ev.clientY - panStart.y;
@@ -2466,11 +2586,14 @@
       if (!panning) return;
       panning = false;
       el.canvasWrap.classList.remove("panning");
-      if (!panMoved && ev.target === el.canvasWrap && (state.selectedId || state.highlightedPath)) {
-        state.selectedId = null;
-        state.highlightedPath = null;
-        renderCanvas();
-        renderDrawer();
+      if (!panMoved && ev.target === el.canvasWrap) {
+        if (state.selectedEdge) clearSelectedEdge();
+        if (state.selectedId || state.highlightedPath) {
+          state.selectedId = null;
+          state.highlightedPath = null;
+          renderCanvas();
+          renderDrawer();
+        }
       }
     });
     window.addEventListener("keydown", (ev) => {
@@ -2480,11 +2603,14 @@
         toggleLeftPanel();
         return;
       }
-      if (ev.key === "Escape" && (state.selectedId || state.highlightedPath)) {
-        state.selectedId = null;
-        state.highlightedPath = null;
-        renderCanvas();
-        renderDrawer();
+      if (ev.key === "Escape") {
+        clearSelectedEdge();
+        if (state.selectedId || state.highlightedPath) {
+          state.selectedId = null;
+          state.highlightedPath = null;
+          renderCanvas();
+          renderDrawer();
+        }
       }
     });
 
@@ -2492,6 +2618,7 @@
       "wheel",
       (ev) => {
         ev.preventDefault();
+        clearSelectedEdge();
         const rect = el.canvasWrap.getBoundingClientRect();
         const mx = ev.clientX - rect.left;
         const my = ev.clientY - rect.top;
@@ -2506,16 +2633,22 @@
     );
 
     document.getElementById("zoomInBtn").addEventListener("click", () => {
+      clearSelectedEdge();
       state.zoom = Math.min(2.0, state.zoom * 1.15);
       applyTransform();
     });
     document.getElementById("zoomOutBtn").addEventListener("click", () => {
+      clearSelectedEdge();
       state.zoom = Math.max(0.25, state.zoom * 0.85);
       applyTransform();
     });
-    document.getElementById("fitBtn").addEventListener("click", fitCanvas);
+    document.getElementById("fitBtn").addEventListener("click", () => {
+      clearSelectedEdge();
+      fitCanvas();
+    });
     document.getElementById("layoutBtn").addEventListener("click", () => {
       if (!state.snap) return;
+      clearSelectedEdge();
       if (state.viewMode === "flow" && activeFlow()) computeFlowLayout(activeFlow(), true);
       else computeOverviewLayout(state.snap.nodes || [], true);
       renderCanvas();
