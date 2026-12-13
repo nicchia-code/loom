@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Pulse — Incident Board</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; background: #f7f8fa; color: #1b1f24; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    .card { background: white; border: 1px solid #d8dee4; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+    .row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
+    input, select, textarea, button { padding: 0.45rem 0.65rem; border: 1px solid #c5cdd6; border-radius: 6px; }
+    button { background: #0969da; color: white; border: none; cursor: pointer; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.8rem; background: #eaeef2; }
+    .err { color: #cf222e; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Pulse Incident Board</h1>
+    <div id="auth-box" class="row">
+      <input id="user" placeholder="username" value="alex" />
+      <input id="pass" type="password" placeholder="password" value="responder-pass" />
+      <button id="login-btn">Sign in</button>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>New Incident</h2>
+    <div class="row">
+      <input id="title" placeholder="Incident title (min 5 chars)" style="flex: 2" />
+      <select id="severity">
+        <option value="low">low</option>
+        <option value="medium" selected>medium</option>
+        <option value="high">high</option>
+        <option value="urgent">urgent</option>
+        <option value="critical">critical</option>
+      </select>
+      <button id="create-btn">Create</button>
+    </div>
+    <textarea id="desc" rows="2" placeholder="Description" style="width: 100%; margin-top: 0.5rem;"></textarea>
+    <div id="form-error" class="err"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom: 0.75rem;">
+      <input id="search" placeholder="Search incidents..." />
+      <select id="sort">
+        <option value="created">Newest first</option>
+        <option value="severity">By severity</option>
+      </select>
+      <button id="refresh-btn">Refresh</button>
+    </div>
+    <div id="metrics" style="margin-bottom: 0.75rem; font-size: 0.9rem; color: #57606a;"></div>
+    <div id="list"></div>
+  </section>
+
+  <script src="/app.js"></script>
+</body>
+</html>

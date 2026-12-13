@@ -69,7 +69,7 @@ func (p *Project) checkNode(n *Node) []Issue {
 			issues = append(issues, warnIssue(n.Path, "files pattern %q matches nothing", pat))
 		}
 	}
-	if len(n.Files) == 0 && len(p.Children[n.ID]) == 0 {
+	if len(n.Files) == 0 && len(p.Children[n.ID]) == 0 && n.Kind != "external" {
 		issues = append(issues, warnIssue(n.Path, "no files and no children: node is not anchored to code"))
 	}
 	return issues

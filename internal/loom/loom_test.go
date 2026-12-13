@@ -91,6 +91,26 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+func TestCheckExternalNodeNoAnchorWarning(t *testing.T) {
+	root := t.TempDir()
+	nodes := filepath.Join(root, Dir, NodesDir)
+	writeFile(t, filepath.Join(nodes, "stripe.md"), "---\nkind: external\nsummary: Stripe API\n---\n")
+	writeFile(t, filepath.Join(nodes, "orphan.md"), "---\nkind: module\nsummary: Unanchored module\n---\n")
+	p, _ := Load(root)
+	var got []string
+	for _, is := range p.Check() {
+		got = append(got, string(is.Severity)+" "+is.Path+": "+is.Msg)
+	}
+	all := strings.Join(got, "\n")
+	if strings.Contains(all, "stripe.md") {
+		t.Errorf("external node should not trigger unanchored warning, got:\n%s", all)
+	}
+	want := "warn .loom/nodes/orphan.md: no files and no children: node is not anchored to code"
+	if !strings.Contains(all, want) {
+		t.Errorf("missing %q in:\n%s", want, all)
+	}
+}
+
 func TestWhere(t *testing.T) {
 	p := &Project{Nodes: map[string]*Node{
 		"auth":  {ID: "auth", Files: []string{"src/auth/"}},
