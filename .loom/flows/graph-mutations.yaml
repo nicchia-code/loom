@@ -10,7 +10,7 @@ tags:
 source_hashes:
   internal/cli/check.go: 79b9a22d95ddbcca4d940a44d6075535d2a7b1fafe5678e69772a0e01ad4e1a3
   internal/cli/write.go: 6514d2c75cc05c5098f7c801f292e990e1b8502364f80246602b2c7e10c79e38
-  internal/loom/check.go: db84b42c4836e4273b02129a8ffa239ed8d6ef3394aabb6cc0fc76f6d64de91a
+  internal/loom/check.go: c8f5d04873b888bf149ee57a7e04f9b44c790ef3d5f85786746966f54773151d
   internal/loom/project.go: ae6f9e2174c76d580df4aadb43de15a07e54e7c5fb59cce518d4475ff06634c6
 steps:
   - id: entry
@@ -65,7 +65,7 @@ steps:
     node: core
     file: internal/loom/check.go
     lines: 13-37
-    summary: Controlla riferimenti rotti, cicli gerarchici, pattern file e sincronizzazione delle skill
+    summary: Controlla riferimenti rotti, cicli gerarchici, pattern file, ancoraggio dei nodi non esterni e sincronizzazione delle skill
     inputs:
       - File nodo persistito
     outputs:

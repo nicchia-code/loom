@@ -9,7 +9,7 @@ tags:
   - frontend
 source_hashes:
   internal/graphui/server.go: 9822439a26189739e35f811ec56a5216b2e14f088e8f4b7889fd81a1177fed1d
-  internal/graphui/web/index.html: 1c2784812eb99a3c58999cb07e09860cfd7eea78b2573e7d9301eeadc4312485
+  internal/graphui/web/index.html: 023c05797547dd424b7898559cfa820ad47225c8eec6efb546e848628d827d7c
 steps:
   - id: entry
     kind: ui
@@ -28,7 +28,7 @@ steps:
     label: Carica snapshot architetturale dal server
     node: graphui
     file: internal/graphui/web/index.html
-    lines: 2527-2575
+    lines: 2745-2795
     summary: Recupera nodi, flussi, rischi, copertura file e requirements aggiornati via API locale
     inputs:
       - Pagina applicazione web
@@ -46,7 +46,7 @@ steps:
     label: Naviga flussi, nodi, rischi e requirements
     node: graphui
     file: internal/graphui/web/index.html
-    lines: 2431-2525
+    lines: 2649-2743
     summary: Visualizza il canvas interattivo, filtra i rischi per gravità e consente di copiare prompt di correzione
     inputs:
       - Snapshot architetturale in stato UI
@@ -64,7 +64,7 @@ steps:
     label: Avvia esecuzione test dalla UI e aggiorna vista
     node: graphui
     file: internal/graphui/web/index.html
-    lines: 2402-2429
+    lines: 2620-2647
     summary: Invia la richiesta di esecuzione test per il flusso attivo, mostra notifica toast e ricarica lo snapshot
     inputs:
       - Selezione flusso o azione test
@@ -82,7 +82,7 @@ steps:
     label: Vista aggiornata pronta per l'audit
     node: graphui
     file: internal/graphui/web/index.html
-    lines: 2546-2575
+    lines: 2766-2795
     summary: Mostra badge di copertura, stato test e dettagli del flusso selezionato
     inputs:
       - Esito test aggiornato in UI
@@ -91,7 +91,7 @@ steps:
     label: Mostra notifica errore nella UI
     node: graphui
     file: internal/graphui/web/index.html
-    lines: 2416-2424
+    lines: 2634-2642
     summary: Avvisa l'utente tramite banner toast in caso di esecuzione fallita
 tests:
   - id: happy-ui-audit
