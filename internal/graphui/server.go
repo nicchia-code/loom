@@ -141,14 +141,32 @@ func NewHandler(root string) http.Handler {
 	return mux
 }
 
+// isLoopbackHost reports whether host refers exclusively to the local loopback interface.
+func isLoopbackHost(host string) bool {
+	h := strings.TrimSpace(host)
+	h = strings.TrimPrefix(h, "[")
+	h = strings.TrimSuffix(h, "]")
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		return ip.IsLoopback()
+	}
+	return false
+}
+
 // Serve binds the graph HTTP server and blocks until ctx is cancelled.
 func Serve(ctx context.Context, root, host string, port int, openBrowser bool) error {
-	addr := fmt.Sprintf("%s:%d", host, port)
+	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
 	defer ln.Close()
+
+	if !isLoopbackHost(host) {
+		fmt.Fprintf(os.Stderr, "warning: binding Loom Graph UI to non-loopback host %q; this server has no authentication and exposes /api/file and /api/tests/run — expose only on trusted private networks\n", host)
+	}
 
 	url := fmt.Sprintf("http://%s", ln.Addr().String())
 	fmt.Printf("Loom Graph UI listening at %s\n", url)

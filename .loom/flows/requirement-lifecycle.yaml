@@ -1,0 +1,126 @@
+id: requirement-lifecycle
+title: Creazione requirement e pubblicazione skill
+language: it
+summary: Registra un vincolo architetturale di progetto e genera automaticamente la corrispondente skill per gli agenti
+trigger: cmd:req new
+tags:
+  - cli
+  - requirements
+  - sync
+source_hashes:
+  internal/cli/req.go: e23aaadba9b7852b1231f923ef9cf46141c86a3c4d1974979b57f0ce354c950a
+  internal/gen/sync.go: 8d66e114ed726ac4ebfd1b03d4185b54a665970a79ba90a7309d242290e8c6b4
+  internal/loom/project.go: ae6f9e2174c76d580df4aadb43de15a07e54e7c5fb59cce518d4475ff06634c6
+steps:
+  - id: entry
+    kind: trigger
+    label: Avvio comando nuovo requirement
+    node: cli
+    file: internal/cli/req.go
+    lines: 25-33
+    summary: Riceve identificativo, descrizione di attivazione e dettagli della regola
+    outputs:
+      - Definizione requirement
+    next:
+      - to: validate-req
+        branch: ok
+  - id: validate-req
+    kind: validate
+    label: Valida formato e unicità requirement
+    node: cli
+    file: internal/cli/req.go
+    lines: 34-50
+    summary: Controlla lunghezza e sintassi dell'identificativo, presenza descrizione e che il file non esista già
+    inputs:
+      - Definizione requirement
+    outputs:
+      - Requirement validato
+      - Stato progetto in memoria
+    next:
+      - to: persist-req
+        label: valido e univoco
+        branch: ok
+      - to: err-req
+        label: formato errato o duplicato
+        branch: error
+  - id: persist-req
+    kind: db_write
+    label: Salva sorgente requirement su disco
+    node: core
+    file: internal/loom/project.go
+    lines: 320-336
+    summary: Scrive il file sorgente Markdown nella directory dei requirements
+    inputs:
+      - Requirement validato
+      - Stato progetto in memoria
+    outputs:
+      - File requirement salvato
+    next:
+      - to: publish-skills
+        branch: ok
+  - id: publish-skills
+    kind: db_write
+    label: Genera e aggiorna skill agenti
+    node: gen
+    file: internal/gen/sync.go
+    lines: 85-120
+    summary: Pubblica la skill del requirement in tutte le directory configurate e rimuove quelle obsolete
+    inputs:
+      - File requirement salvato
+    outputs:
+      - Report skill pubblicate
+    next:
+      - to: ok-resp
+        label: skill pubblicate
+        branch: ok
+      - to: err-req
+        label: errore scrittura skill
+        branch: error
+  - id: ok-resp
+    kind: response
+    label: Conferma creazione e skill generate
+    node: cli
+    file: internal/cli/req.go
+    lines: 55-63
+    summary: Elenca il requirement creato e tutti i percorsi delle skill aggiornate
+    inputs:
+      - Report skill pubblicate
+  - id: err-req
+    kind: error
+    label: Riporta errore creazione requirement
+    node: cli
+    file: internal/cli/req.go
+    lines: 35-50
+    summary: Interrompe il comando spiegando il vincolo violato o il conflitto rilevato
+tests:
+  - id: happy-req-new
+    name: Crea requirement e genera le skill loom-req-*
+    kind: integration
+    path:
+      - entry
+      - validate-req
+      - persist-req
+      - publish-skills
+      - ok-resp
+    file: internal/cli/flow_paths_test.go
+    command: go test ./internal/cli -run ^TestFlowReqLifecycleHappy$
+  - id: unhappy-req-publish-error
+    name: Fallisce pubblicazione skill se la directory skill è bloccata
+    kind: integration
+    path:
+      - entry
+      - validate-req
+      - persist-req
+      - publish-skills
+      - err-req
+    file: internal/cli/flow_paths_test.go
+    command: go test ./internal/cli -run ^TestFlowReqLifecyclePublishError$
+  - id: unhappy-req-invalid-input
+    name: Rifiuta id non valido o descrizione mancante
+    kind: unit
+    path:
+      - entry
+      - validate-req
+      - err-req
+    file: internal/cli/flow_paths_test.go
+    command: go test ./internal/cli -run ^TestFlowReqLifecycleInvalidInput$

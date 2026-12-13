@@ -1,0 +1,139 @@
+id: init-and-sync
+title: Inizializzazione progetto e sincronizzazione skill
+language: it
+summary: Crea la directory .loom/, carica la configurazione e pubblica skill embedded, requirement e istruzioni agente
+trigger: cmd:init
+tags:
+  - cli
+  - setup
+  - sync
+source_hashes:
+  internal/cli/setup.go: 165da282b7d1eb4a735019f726142a1d03d5e9b1689985640f34848594f536d0
+  internal/gen/sync.go: 8d66e114ed726ac4ebfd1b03d4185b54a665970a79ba90a7309d242290e8c6b4
+  internal/loom/project.go: ae6f9e2174c76d580df4aadb43de15a07e54e7c5fb59cce518d4475ff06634c6
+steps:
+  - id: entry
+    kind: trigger
+    label: Avvio comando init
+    node: cli
+    file: internal/cli/setup.go
+    lines: 15-36
+    summary: Riceve la directory di progetto e verifica se la configurazione esiste già
+    outputs:
+      - Directory radice progetto
+      - Directory skill personalizzate
+    next:
+      - to: scaffold-config
+        label: progetto nuovo
+        branch: ok
+      - to: load-project
+        label: già inizializzato
+        branch: cond
+  - id: scaffold-config
+    kind: db_write
+    label: Crea struttura .loom e config
+    node: cli
+    file: internal/cli/setup.go
+    lines: 37-53
+    summary: Crea le cartelle nodi e requirements e scrive il file di configurazione iniziale
+    inputs:
+      - Directory radice progetto
+      - Directory skill personalizzate
+    outputs:
+      - Configurazione progetto inizializzata
+    next:
+      - to: load-project
+        branch: ok
+  - id: load-project
+    kind: db_read
+    label: Carica grafo e configurazione
+    node: core
+    file: internal/loom/project.go
+    lines: 100-114
+    summary: Legge configurazione, nodi e requirements ricostruendo gli indici inversi
+    inputs:
+      - Directory radice progetto
+    outputs:
+      - Stato progetto in memoria
+      - Elenco anomalie di caricamento
+    next:
+      - to: sync-harness
+        branch: ok
+  - id: sync-harness
+    kind: db_write
+    label: Pubblica skill e file istruzioni agente
+    node: gen
+    file: internal/gen/sync.go
+    lines: 68-83
+    summary: Copia le skill embedded, genera le skill dei requirement e aggiorna i file agente
+    inputs:
+      - Stato progetto in memoria
+      - Asset skill embedded
+    outputs:
+      - Report file scritti e rimossi
+    next:
+      - to: ok-resp
+        label: sincronizzazione riuscita
+        branch: ok
+      - to: err-sync
+        label: errore di scrittura su disco
+        branch: error
+  - id: ok-resp
+    kind: response
+    label: Stampa riepilogo inizializzazione
+    node: cli
+    file: internal/cli/setup.go
+    lines: 60-78
+    summary: Mostra i file generati ed eventuali suggerimenti per mappare il codebase
+    inputs:
+      - Report file scritti e rimossi
+  - id: err-sync
+    kind: error
+    label: Segnala errore di sincronizzazione
+    node: cli
+    file: internal/cli/setup.go
+    lines: 66-69
+    summary: Interrompe il comando riportando il motivo del fallimento
+tests:
+  - id: happy-init-new
+    name: Inizializza nuovo progetto .loom e pubblica skill
+    kind: integration
+    path:
+      - entry
+      - scaffold-config
+      - load-project
+      - sync-harness
+      - ok-resp
+    file: internal/cli/flow_paths_test.go
+    command: go test ./internal/cli -run ^TestFlowInitNewHappy$
+  - id: unhappy-init-new-sync-err
+    name: Fallisce la sincronizzazione su progetto nuovo se AGENTS.md è bloccato
+    kind: integration
+    path:
+      - entry
+      - scaffold-config
+      - load-project
+      - sync-harness
+      - err-sync
+    file: internal/cli/flow_paths_test.go
+    command: go test ./internal/cli -run ^TestFlowInitNewSyncError$
+  - id: happy-init-existing
+    name: Risincronizza progetto già inizializzato
+    kind: integration
+    path:
+      - entry
+      - load-project
+      - sync-harness
+      - ok-resp
+    file: internal/cli/flow_paths_test.go
+    command: go test ./internal/cli -run ^TestFlowInitExistingHappy$
+  - id: unhappy-init-existing-sync-err
+    name: Fallisce la risincronizzazione se la directory skill è bloccata
+    kind: integration
+    path:
+      - entry
+      - load-project
+      - sync-harness
+      - err-sync
+    file: internal/cli/flow_paths_test.go
+    command: go test ./internal/cli -run ^TestFlowInitExistingSyncError$

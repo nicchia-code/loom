@@ -1,0 +1,94 @@
+id: seal-and-snapshot
+title: Sigillatura flussi e snapshot architetturale
+language: it
+summary: Valida i flussi YAML, sigilla gli hash SHA-256 dei file sorgente e costruisce lo snapshot JSON per la UI
+trigger: GET /api/graph
+tags:
+  - graphui
+  - flows
+  - snapshot
+source_hashes:
+  internal/graphui/flows.go: 110ab0d198e69425e940e36d101d2b8838e7acaad1b59ea15c7aeee14abb54f9
+  internal/graphui/server.go: 9822439a26189739e35f811ec56a5216b2e14f088e8f4b7889fd81a1177fed1d
+  internal/graphui/snapshot.go: 36ab25696ba8483f244be9c946e349bd0b247f120f8df4f30edabc78740f74cd
+steps:
+  - id: entry
+    kind: trigger
+    label: Richiesta sigillatura o snapshot grafo
+    node: graphui
+    file: internal/graphui/server.go
+    lines: 41-48
+    summary: Attivato dall'endpoint API del grafo o dal comando di sigillatura dei flussi
+    outputs:
+      - Directory radice progetto
+    next:
+      - to: seal-flows
+        branch: ok
+  - id: seal-flows
+    kind: validate
+    label: Valida flussi e calcola hash sorgenti
+    node: graphui
+    file: internal/graphui/flows.go
+    lines: 275-345
+    summary: Verifica lo schema di ogni flusso e calcola gli hash SHA-256 dei file ancòra per tracciare la freschezza
+    inputs:
+      - Directory radice progetto
+    outputs:
+      - Flussi validati e stato freschezza
+    next:
+      - to: build-snapshot
+        label: flussi caricati
+        branch: ok
+      - to: err-snapshot
+        label: schema o caricamento fallito
+        branch: error
+  - id: build-snapshot
+    kind: logic
+    label: Sintetizza snapshot grafo, segnali e rischi
+    node: graphui
+    file: internal/graphui/snapshot.go
+    lines: 120-210
+    summary: Aggrega nodi, archi, segnali estratti dal codice, copertura file, rischi e risultati dei test
+    inputs:
+      - Flussi validati e stato freschezza
+    outputs:
+      - Snapshot architetturale completo
+    next:
+      - to: ok-resp
+        branch: ok
+  - id: ok-resp
+    kind: response
+    label: Restituisce snapshot JSON aggiornato
+    node: graphui
+    file: internal/graphui/server.go
+    lines: 47-48
+    summary: Invia il payload completo con intestazione no-store alla UI o al terminale
+    inputs:
+      - Snapshot architetturale completo
+  - id: err-snapshot
+    kind: error
+    label: Restituisce errore generazione snapshot
+    node: graphui
+    file: internal/graphui/server.go
+    lines: 43-46
+    summary: Risponde con errore interno descrivendo il problema di caricamento
+tests:
+  - id: happy-seal-and-snapshot
+    name: Sigilla flussi validi e restituisce snapshot fresh via GET /api/graph
+    kind: integration
+    path:
+      - entry
+      - seal-flows
+      - build-snapshot
+      - ok-resp
+    file: internal/graphui/flow_paths_test.go
+    command: go test ./internal/graphui -run ^TestFlowSealAndSnapshotHappy$
+  - id: unhappy-seal-invalid-schema
+    name: Rifiuta flusso con schema invalido e segnala errore nello snapshot
+    kind: integration
+    path:
+      - entry
+      - seal-flows
+      - err-snapshot
+    file: internal/graphui/flow_paths_test.go
+    command: go test ./internal/graphui -run ^TestFlowSealAndSnapshotError$

@@ -1,0 +1,141 @@
+id: graph-ui-explorer
+title: Esplorazione interattiva della Graph Web UI
+language: it
+summary: Percorso utente nel browser per caricare lo snapshot, esplorare flussi e rischi e lanciare i test dalla UI
+trigger: GET /
+tags:
+  - ui
+  - graphui
+  - frontend
+source_hashes:
+  internal/graphui/server.go: 9822439a26189739e35f811ec56a5216b2e14f088e8f4b7889fd81a1177fed1d
+  internal/graphui/web/index.html: 1c2784812eb99a3c58999cb07e09860cfd7eea78b2573e7d9301eeadc4312485
+steps:
+  - id: entry
+    kind: ui
+    label: Apertura interfaccia Graph UI nel browser
+    node: graphui
+    file: internal/graphui/server.go
+    lines: 26-39
+    summary: Il server serve la single-page application embedded direttamente dal binario
+    outputs:
+      - Pagina applicazione web
+    next:
+      - to: fetch-snapshot
+        branch: ok
+  - id: fetch-snapshot
+    kind: external
+    label: Carica snapshot architetturale dal server
+    node: graphui
+    file: internal/graphui/web/index.html
+    lines: 2527-2575
+    summary: Recupera nodi, flussi, rischi, copertura file e requirements aggiornati via API locale
+    inputs:
+      - Pagina applicazione web
+    outputs:
+      - Snapshot architetturale in stato UI
+    next:
+      - to: inspect-canvas
+        label: dati ricevuti
+        branch: ok
+      - to: err-ui
+        label: server non raggiungibile
+        branch: error
+  - id: inspect-canvas
+    kind: ui
+    label: Naviga flussi, nodi, rischi e requirements
+    node: graphui
+    file: internal/graphui/web/index.html
+    lines: 2431-2525
+    summary: Visualizza il canvas interattivo, filtra i rischi per gravità e consente di copiare prompt di correzione
+    inputs:
+      - Snapshot architetturale in stato UI
+    outputs:
+      - Selezione flusso o azione test
+    next:
+      - to: trigger-tests
+        label: utente avvia i test
+        branch: cond
+      - to: ok-view
+        label: consultazione completata
+        branch: ok
+  - id: trigger-tests
+    kind: external
+    label: Avvia esecuzione test dalla UI e aggiorna vista
+    node: graphui
+    file: internal/graphui/web/index.html
+    lines: 2402-2429
+    summary: Invia la richiesta di esecuzione test per il flusso attivo, mostra notifica toast e ricarica lo snapshot
+    inputs:
+      - Selezione flusso o azione test
+    outputs:
+      - Esito test aggiornato in UI
+    next:
+      - to: ok-view
+        label: test completati
+        branch: ok
+      - to: err-ui
+        label: errore durante esecuzione
+        branch: error
+  - id: ok-view
+    kind: ui
+    label: Vista aggiornata pronta per l'audit
+    node: graphui
+    file: internal/graphui/web/index.html
+    lines: 2546-2575
+    summary: Mostra badge di copertura, stato test e dettagli del flusso selezionato
+    inputs:
+      - Esito test aggiornato in UI
+  - id: err-ui
+    kind: error
+    label: Mostra notifica errore nella UI
+    node: graphui
+    file: internal/graphui/web/index.html
+    lines: 2416-2424
+    summary: Avvisa l'utente tramite banner toast in caso di esecuzione fallita
+tests:
+  - id: happy-ui-audit
+    name: Carica lo snapshot nel browser e naviga flussi, overview e requirements
+    kind: ui
+    path:
+      - entry
+      - fetch-snapshot
+      - inspect-canvas
+      - ok-view
+    file: e2e/tests/graph-ui.spec.ts
+    cwd: e2e
+    command: bun ./node_modules/@playwright/test/cli.js test tests/graph-ui.spec.ts -g "happy-ui-audit"
+  - id: unhappy-ui-initial-load-error
+    name: Mostra toast e card di errore quando /api/graph fallisce al caricamento iniziale
+    kind: ui
+    path:
+      - entry
+      - fetch-snapshot
+      - err-ui
+    file: e2e/tests/graph-ui.spec.ts
+    cwd: e2e
+    command: bun ./node_modules/@playwright/test/cli.js test tests/graph-ui.spec.ts -g "unhappy-ui-initial-load-error"
+  - id: happy-ui-trigger-tests
+    name: Avvia i test dalla UI, mostra il toast riepilogativo e ricarica lo snapshot
+    kind: ui
+    path:
+      - entry
+      - fetch-snapshot
+      - inspect-canvas
+      - trigger-tests
+      - ok-view
+    file: e2e/tests/graph-ui.spec.ts
+    cwd: e2e
+    command: bun ./node_modules/@playwright/test/cli.js test tests/graph-ui.spec.ts -g "happy-ui-trigger-tests"
+  - id: unhappy-ui-trigger-tests-error
+    name: Mostra toast di errore quando POST /api/tests/run fallisce dalla UI
+    kind: ui
+    path:
+      - entry
+      - fetch-snapshot
+      - inspect-canvas
+      - trigger-tests
+      - err-ui
+    file: e2e/tests/graph-ui.spec.ts
+    cwd: e2e
+    command: bun ./node_modules/@playwright/test/cli.js test tests/graph-ui.spec.ts -g "unhappy-ui-trigger-tests-error"

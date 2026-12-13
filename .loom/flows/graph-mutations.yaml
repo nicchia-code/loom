@@ -1,0 +1,127 @@
+id: graph-mutations
+title: Creazione nodo e validazione grafo
+language: it
+summary: Valida i dati di un nuovo nodo architetturale, lo salva su disco e verifica la coerenza dell'intero grafo
+trigger: cmd:add
+tags:
+  - cli
+  - graph
+  - validation
+source_hashes:
+  internal/cli/check.go: 79b9a22d95ddbcca4d940a44d6075535d2a7b1fafe5678e69772a0e01ad4e1a3
+  internal/cli/write.go: 6514d2c75cc05c5098f7c801f292e990e1b8502364f80246602b2c7e10c79e38
+  internal/loom/check.go: db84b42c4836e4273b02129a8ffa239ed8d6ef3394aabb6cc0fc76f6d64de91a
+  internal/loom/project.go: ae6f9e2174c76d580df4aadb43de15a07e54e7c5fb59cce518d4475ff06634c6
+steps:
+  - id: entry
+    kind: trigger
+    label: Avvio comando creazione nodo
+    node: cli
+    file: internal/cli/write.go
+    lines: 54-65
+    summary: Riceve identificativo, tipo, titolo, file e relazioni del nuovo nodo
+    outputs:
+      - Metadati nodo richiesto
+    next:
+      - to: validate-node
+        branch: ok
+  - id: validate-node
+    kind: validate
+    label: Valida identificativo, tipo e unicità
+    node: cli
+    file: internal/cli/write.go
+    lines: 66-81
+    summary: Controlla formato dell'identificativo, categoria ammessa, presenza titolo e assenza di duplicati
+    inputs:
+      - Metadati nodo richiesto
+    outputs:
+      - Nodo validato
+      - Stato progetto in memoria
+    next:
+      - to: save-node
+        label: input valido
+        branch: ok
+      - to: err-invalid
+        label: dati non validi o nodo già esistente
+        branch: error
+  - id: save-node
+    kind: db_write
+    label: Salva file Markdown del nodo
+    node: core
+    file: internal/loom/project.go
+    lines: 285-300
+    summary: Serializza frontmatter YAML e corpo descrittivo e scrive il nodo su disco
+    inputs:
+      - Nodo validato
+      - Stato progetto in memoria
+    outputs:
+      - File nodo persistito
+    next:
+      - to: check-graph
+        branch: ok
+  - id: check-graph
+    kind: validate
+    label: Verifica coerenza globale del grafo
+    node: core
+    file: internal/loom/check.go
+    lines: 13-37
+    summary: Controlla riferimenti rotti, cicli gerarchici, pattern file e sincronizzazione delle skill
+    inputs:
+      - File nodo persistito
+    outputs:
+      - Report errori e avvisi
+    next:
+      - to: ok-resp
+        label: nessun errore
+        branch: ok
+      - to: err-invalid
+        label: errori di coerenza rilevati
+        branch: error
+  - id: ok-resp
+    kind: response
+    label: Conferma nodo creato e grafo coerente
+    node: cli
+    file: internal/cli/check.go
+    lines: 41-50
+    summary: Restituisce il percorso del nodo salvato e il conteggio finale di errori e avvisi
+    inputs:
+      - Report errori e avvisi
+  - id: err-invalid
+    kind: error
+    label: Blocca operazione con errore diagnostico
+    node: cli
+    file: internal/cli/check.go
+    lines: 47-49
+    summary: Termina con codice di uscita non zero evidenziando i problemi trovati
+tests:
+  - id: happy-add-and-check
+    name: Crea nodo valido e supera loom check senza errori
+    kind: integration
+    path:
+      - entry
+      - validate-node
+      - save-node
+      - check-graph
+      - ok-resp
+    file: internal/cli/flow_paths_test.go
+    command: go test ./internal/cli -run ^TestFlowGraphMutationsHappy$
+  - id: unhappy-dangling-check-error
+    name: Rileva dipendenza mancante in loom check dopo creazione nodo
+    kind: integration
+    path:
+      - entry
+      - validate-node
+      - save-node
+      - check-graph
+      - err-invalid
+    file: internal/cli/flow_paths_test.go
+    command: go test ./internal/cli -run ^TestFlowGraphMutationsCheckError$
+  - id: unhappy-invalid-node-input
+    name: Rifiuta id, kind o titolo non validi prima del salvataggio
+    kind: unit
+    path:
+      - entry
+      - validate-node
+      - err-invalid
+    file: internal/cli/flow_paths_test.go
+    command: go test ./internal/cli -run ^TestFlowGraphMutationsInvalidInput$

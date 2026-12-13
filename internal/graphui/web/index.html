@@ -2525,8 +2525,22 @@
     }
 
     async function loadGraph(firstLoad = false) {
-      const res = await fetch("/api/graph");
-      const snap = await res.json();
+      let snap;
+      try {
+        const res = await fetch("/api/graph");
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || data.error) {
+          throw new Error((data && data.error) || `HTTP ${res.status}`);
+        }
+        snap = data;
+      } catch (err) {
+        const msg = err && err.message ? err.message : "Unable to reach Loom server";
+        showToast(`Failed to load graph: ${msg}`);
+        if (!state.snap) {
+          el.drawerContent.innerHTML = `<div class="card risk-card sev-error"><div style="font-weight:600;margin-bottom:4px;">Failed to load graph</div><div style="color:var(--text-muted);font-size:11.5px;">${esc(msg)}</div></div>`;
+        }
+        return;
+      }
       state.snap = snap;
 
       el.projectName.textContent = snap.projectName;

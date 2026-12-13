@@ -1,0 +1,111 @@
+id: run-flow-tests
+title: Esecuzione test collegati ai flussi
+language: it
+summary: Verifica i prerequisiti, esegue i comandi di test con redazione dei segreti e persiste i risultati
+trigger: POST /api/tests/run
+tags:
+  - graphui
+  - tests
+  - api
+source_hashes:
+  internal/graphui/env.go: 431799be478b6b905550865f66d9f3006c6c5ed311fd6c9d7419854daf38ec04
+  internal/graphui/server.go: 9822439a26189739e35f811ec56a5216b2e14f088e8f4b7889fd81a1177fed1d
+  internal/graphui/tests.go: b79690c176f59f1abca6e984f2160fcdd5ab15ca5e86e2d6198002bc08d43ddf
+steps:
+  - id: entry
+    kind: trigger
+    label: Richiesta esecuzione test flussi
+    node: graphui
+    file: internal/graphui/server.go
+    lines: 50-69
+    summary: Riceve eventuali filtri per singolo flusso o tipologia di test
+    outputs:
+      - Opzioni filtro test
+    next:
+      - to: check-prereqs
+        branch: ok
+  - id: check-prereqs
+    kind: validate
+    label: Controlla variabili ambiente, file e URL richiesti
+    node: graphui
+    file: internal/graphui/env.go
+    lines: 92-149
+    summary: Carica le variabili dai file ambiente locali e verifica se ogni test è pronto o bloccato
+    inputs:
+      - Opzioni filtro test
+    outputs:
+      - Elenco test pronti e bloccati
+      - Mappa variabili ambiente
+    next:
+      - to: exec-tests
+        label: test pronti all'esecuzione
+        branch: ok
+      - to: err-run
+        label: filtro non valido o nessun flusso trovato
+        branch: error
+  - id: exec-tests
+    kind: external
+    label: Esegue comandi test con redazione output
+    node: graphui
+    file: internal/graphui/tests.go
+    lines: 316-430
+    summary: Avvia i processi di test con timeout dedicato e oscura eventuali segreti nell'output catturato
+    inputs:
+      - Elenco test pronti e bloccati
+      - Mappa variabili ambiente
+    outputs:
+      - Esiti esecuzione test
+    next:
+      - to: persist-results
+        branch: ok
+  - id: persist-results
+    kind: db_write
+    label: Salva storico risultati test
+    node: graphui
+    file: internal/graphui/tests.go
+    lines: 101-120
+    summary: Aggiorna il file locale dei risultati per riflettere lo stato dei percorsi nella UI
+    inputs:
+      - Esiti esecuzione test
+    outputs:
+      - Riepilogo esecuzione test
+    next:
+      - to: ok-resp
+        branch: ok
+  - id: ok-resp
+    kind: response
+    label: Restituisce riepilogo test eseguiti
+    node: graphui
+    file: internal/graphui/server.go
+    lines: 68-69
+    summary: Ritorna conteggi di test superati, falliti e bloccati con i dettagli dei singoli record
+    inputs:
+      - Riepilogo esecuzione test
+  - id: err-run
+    kind: error
+    label: Restituisce errore richiesta test
+    node: graphui
+    file: internal/graphui/server.go
+    lines: 64-67
+    summary: Segnala richiesta non valida al chiamante senza eseguire comandi
+tests:
+  - id: happy-run-flow-tests
+    name: Esegue test flusso via POST /api/tests/run e salva risultati
+    kind: integration
+    path:
+      - entry
+      - check-prereqs
+      - exec-tests
+      - persist-results
+      - ok-resp
+    file: internal/graphui/flow_paths_test.go
+    command: go test ./internal/graphui -run ^TestFlowRunTestsHappy$
+  - id: unhappy-run-tests-invalid-filter
+    name: Rifiuta flowId inesistente con HTTP 400
+    kind: integration
+    path:
+      - entry
+      - check-prereqs
+      - err-run
+    file: internal/graphui/flow_paths_test.go
+    command: go test ./internal/graphui -run ^TestFlowRunTestsInvalidFilter$
